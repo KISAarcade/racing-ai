@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AI 竞速之王 · KISA Racing</title>
+  <link rel="stylesheet" href="css/menu.css?v=137" />
+</head>
+<body>
+  <!-- AAA Pre-Title Boot Splash & Real 3D Asset Preloader (shown on cold start) -->
+  <div id="boot-screen" class="boot-screen" aria-label="游戏加载中">
+    <div class="boot-bg-glow"></div>
+    <div class="boot-top-meta">
+      <span>KISA MOTORSPORT ENGINE · WEBGL2</span>
+      <span>S2 OPEN EDITION · 60FPS PHYSICS</span>
+    </div>
+    <div class="boot-center">
+      <div class="boot-kicker">AI GRAND PRIX CHAMPIONSHIP</div>
+      <div class="boot-logo">KISA <span>RACING</span></div>
+      <div class="boot-sub">AI 竞速之王 · 3D 实时赛车竞技场</div>
+
+      <div class="boot-loader-block">
+        <div class="boot-ring-row">
+          <span class="boot-spinner" aria-hidden="true"></span>
+          <span class="boot-status" id="boot-status">正在初始化 WebGL2 3D 展厅渲染管线...</span>
+          <span class="boot-pct" id="boot-pct">0%</span>
+        </div>
+        <div class="boot-bar-track">
+          <div class="boot-bar-fill" id="boot-bar-fill" style="width:0%;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="boot-tip-bar" id="boot-tip-bar">
+      <span class="boot-tip-tag">RACE TIP</span>
+      <span id="boot-tip-text">驾驶中按 Q 可随时预约进站，进入维修通道后按 E 可开启自动接管进出站</span>
+    </div>
+  </div>
+
+  <!-- Full-Screen Live WebGL2 3D Car Showroom Background -->
+  <canvas id="showroom-canvas"></canvas>
+  <div class="bg-vignette" aria-hidden="true"></div>
+
+  <!-- ======================================================================
+       VIEW 1: GAME TITLE / START SCREEN
+       ====================================================================== -->
+  <div id="title-view" class="view-layer active">
+    <header class="topbar">
+      <div class="brand-mini">
+        <span class="brand-dot"></span>
+        <span>KISA RACING</span>
+        <span class="ver-badge">OPEN S2</span>
+      </div>
+      <div class="topbar-right">
+        <span class="showcase-pill" id="title-car-pill">🏎️ Claude · Shelby GT500</span>
+        <button id="btn-lang" class="pill-btn" type="button">EN</button>
+      </div>
+    </header>
+
+    <main class="title-layout">
+      <section class="title-menu-col">
+        <div class="hero-block">
+          <div class="kicker" data-i18n="kicker"></div>
+          <h1 class="game-title" data-i18n="title"></h1>
+          <p class="game-subtitle" data-i18n="subtitle"></p>
+        </div>
+
+        <nav class="main-menu-list" aria-label="Main Menu">
+          <button id="btn-new-game" class="menu-item is-primary" type="button">
+            <span class="mi-num">01</span>
+            <span class="mi-body">
+              <span class="mi-title-row">
+                <span class="mi-title" data-i18n="btnNewGame"></span>
+                <span class="mi-en">NEW CAREER</span>
+              </span>
+              <span class="mi-sub" data-i18n="btnNewGameSub"></span>
+            </span>
+            <span class="mi-arrow">→</span>
+          </button>
+
+          <button id="btn-load-game" class="menu-item" type="button">
+            <span class="mi-num">02</span>
+            <span class="mi-body">
+              <span class="mi-title-row">
+                <span class="mi-title" data-i18n="btnLoadGame"></span>
+                <span class="mi-en">CONTINUE</span>
+              </span>
+              <span class="mi-sub" id="load-game-sub" data-i18n="btnLoadGameSub"></span>
+            </span>
+            <span class="mi-arrow">→</span>
+          </button>
+
+          <button id="btn-quick-s1" class="menu-item is-accent" type="button">
+            <span class="mi-num">03</span>
+            <span class="mi-body">
+              <span class="mi-title-row">
+                <span class="mi-title" data-i18n="btnQuickS1"></span>
+                <span class="mi-en">SEASON 1 GP</span>
+              </span>
+              <span class="mi-sub" data-i18n="btnQuickS1Sub"></span>
+            </span>
+            <span class="mi-arrow">→</span>
+          </button>
+
+          <button id="btn-test-arena" class="menu-item" type="button">
+            <span class="mi-num">04</span>
+            <span class="mi-body">
+              <span class="mi-title-row">
+                <span class="mi-title" data-i18n="btnTest"></span>
+                <span class="mi-en">PROVING GROUND</span>
+              </span>
+              <span class="mi-sub" data-i18n="btnTestSub"></span>
+            </span>
+            <span class="mi-arrow">→</span>
+          </button>
+
+          <div class="menu-row-split">
+            <button id="btn-settings" class="menu-item is-compact" type="button">
+              <span class="mi-title" data-i18n="btnSettings"></span>
+            </button>
+            <button id="btn-help" class="menu-item is-compact" type="button">
+              <span class="mi-title" data-i18n="btnHelp"></span>
+            </button>
+            <button id="btn-quit" class="menu-item is-compact is-danger" type="button">
+              <span class="mi-title" data-i18n="btnQuit"></span>
+            </button>
+          </div>
+        </nav>
+
+        <div class="title-status-bar glass-card" id="title-status-bar"></div>
+      </section>
+    </main>
+
+    <footer class="menu-footer">
+      <span data-i18n="footer"></span>
+      <a href="CREDITS.md" target="_blank" rel="noopener" data-i18n="credits"></a>
+    </footer>
+  </div>
+
+  <!-- ======================================================================
+       VIEW 2: RACING-GAME 3D GARAGE & TEAM CONFIGURATOR
+       ====================================================================== -->
+  <div id="garage-view" class="view-layer">
+    <header class="garage-topbar glass-card">
+      <div class="gt-left">
+        <button id="btn-garage-back" class="g-btn" type="button">← <span data-i18n="backTitle"></span></button>
+        <div class="gt-slot-meta">
+          <span class="gt-slot-badge" id="garage-slot-badge">存档 1</span>
+          <input id="inp-season-name" class="gt-name-input" type="text" maxlength="28" />
+        </div>
+      </div>
+
+      <div class="gt-center">
+        <div class="seg-group" title="比赛模式：每支车队 1 台车 或 2 台车">
+          <button id="btn-mode-1" class="seg-btn" type="button" data-i18n="mode1Car"></button>
+          <button id="btn-mode-2" class="seg-btn active" type="button" data-i18n="mode2Car"></button>
+        </div>
+        <select id="sel-garage-laps" class="g-select">
+          <option value="3">3 圈</option>
+          <option value="5">5 圈</option>
+          <option value="8">8 圈</option>
+        </select>
+      </div>
+
+      <div class="gt-right">
+        <div class="more-menu-wrap">
+          <button id="btn-garage-more" class="g-btn" type="button">··· 更多 ▾</button>
+          <div id="garage-more-menu" class="garage-more-menu hidden">
+            <button id="btn-import-s1" class="g-btn is-full" type="button" data-i18n="btnImportS1"></button>
+            <button id="btn-import-json" class="g-btn is-full" type="button" data-i18n="btnImportJson"></button>
+            <button id="btn-export-json" class="g-btn is-full" type="button" data-i18n="btnExportJson"></button>
+          </div>
+        </div>
+        <input id="inp-json-file" type="file" accept=".json" style="display:none;" />
+        <button id="btn-save-slot" class="g-btn is-save" type="button">💾 <span data-i18n="btnSave"></span></button>
+        <button id="btn-launch-race" class="g-btn is-launch" type="button">🏁 <span data-i18n="btnLaunchRace"></span></button>
+      </div>
+    </header>
+
+    <div class="garage-grid">
+      <!-- LEFT: Team Roster (1..12 Teams) -->
+      <aside class="garage-left glass-card">
+        <div class="panel-head">
+          <span class="panel-title" data-i18n="rosterTitle"></span>
+          <span class="panel-count" id="garage-count-lbl">6 队 · 12 车</span>
+        </div>
+        <div id="team-list" class="team-list"></div>
+        <div class="roster-footer">
+          <button id="btn-add-team" class="g-btn is-full" type="button">＋ <span data-i18n="btnAddTeam"></span></button>
+          <div id="control-mode-summary" class="control-summary"></div>
+        </div>
+      </aside>
+
+      <!-- CENTER: Live 3D Car Turntable Stage + Chassis / Livery Controls -->
+      <section class="garage-stage">
+        <div id="stage-drag-zone" class="stage-drag-zone">
+          <div class="stage-top-hud">
+            <div class="stage-team-title">
+              <span class="stage-color-dot" id="stage-color-dot"></span>
+              <span id="stage-team-name">Claude 车队</span>
+              <span class="stage-short-pill" id="stage-team-short">CLD</span>
+            </div>
+            <div class="stage-drag-hint" data-i18n="dragHint"></div>
+          </div>
+          <div id="garage-validation-pill" class="validation-pill ok"></div>
+        </div>
+
+        <div class="stage-bottom-bar glass-card">
+          <div class="stage-row">
+            <div class="field-inline">
+              <label data-i18n="fTeamName"></label>
+              <input id="inp-team-name" class="g-input" type="text" maxlength="20" />
+            </div>
+            <div class="field-inline is-short" style="flex:0 0 96px;">
+              <label data-i18n="fShortOpt"></label>
+              <input id="inp-team-short" class="g-input" type="text" maxlength="4" placeholder="留空不显示" />
+            </div>
+            <input id="inp-team-principal" type="hidden" />
+            <div class="color-strip" id="color-strip"></div>
+            <button id="btn-del-team" class="g-btn is-danger-ghost" type="button" title="删除当前车队">删除车队</button>
+          </div>
+
+          <div class="stage-row is-wrap">
+            <div class="chassis-strip" id="chassis-strip"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT: Car Tuning, Control Mode (Human vs AI) & AI Code Paste -->
+      <aside class="garage-right glass-card">
+        <!-- Car #1 / Car #2 Tabs -->
+        <div class="car-tabs-row" id="car-tabs-row"></div>
+
+        <!-- Selected Car Setup -->
+        <div class="car-editor-section">
+          <div class="car-id-row">
+            <div class="field-inline is-num">
+              <label data-i18n="fCarNum"></label>
+              <input id="inp-car-num" class="g-input" type="text" maxlength="2" />
+            </div>
+            <div class="field-inline is-grow">
+              <label data-i18n="fDriverName"></label>
+              <input id="inp-car-driver" class="g-input" type="text" maxlength="22" />
+            </div>
+          </div>
+
+          <!-- Control Mode: AI vs Locked Human -->
+          <div class="control-toggle-box">
+            <div class="sub-label" data-i18n="fControl"></div>
+            <div class="seg-group is-full">
+              <button id="btn-ctrl-ai" class="seg-btn active" type="button">🤖 <span data-i18n="ctrlAI"></span></button>
+              <button id="btn-ctrl-human" class="seg-btn" type="button">👤 <span data-i18n="ctrlHuman"></span></button>
+            </div>
+            <div id="ctrl-hint" class="tiny-hint"></div>
+          </div>
+
+          <!-- 4 Stats Allocator (0..4, sum = 10) -->
+          <div class="stats-box">
+            <div class="stats-head">
+              <span class="sub-label" data-i18n="fStats"></span>
+              <span id="stat-sum-badge" class="sum-badge ok">10 / 10</span>
+            </div>
+            <div id="stats-rows" class="stats-rows"></div>
+          </div>
+
+          <!-- Skill Selector -->
+          <div class="skill-box">
+            <div class="sub-label" data-i18n="fSkill"></div>
+            <div id="skill-grid" class="skill-grid"></div>
+          </div>
+        </div>
+
+        <!-- Team AI Script Source (Paste AI Code / Season 1 Preset / Built-in AI) -->
+        <div class="ai-source-section">
+          <div class="sub-label" data-i18n="fAiSource"></div>
+          <div class="seg-group is-full">
+            <button id="btn-src-custom" class="seg-btn" type="button">📋 <span data-i18n="srcCustom"></span></button>
+            <button id="btn-src-s1" class="seg-btn" type="button">🏆 <span data-i18n="srcS1"></span></button>
+            <button id="btn-src-builtin" class="seg-btn" type="button">🧠 <span data-i18n="srcBuiltin"></span></button>
+          </div>
+
+          <div id="src-s1-pane" class="src-pane hidden">
+            <div class="s1-picker-row">
+              <select id="sel-s1-preset" class="g-select is-full"></select>
+              <button id="btn-apply-s1-cars" class="g-btn" type="button" data-i18n="btnSyncS1Cars"></button>
+            </div>
+            <div id="s1-preset-info" class="tiny-hint"></div>
+          </div>
+
+          <div id="src-custom-pane" class="src-pane hidden">
+            <div class="code-tools-row">
+              <span id="script-status-lbl" class="script-status"></span>
+              <div class="code-btn-group">
+                <button id="btn-import-script-file" class="g-btn is-xs" type="button" data-i18n="btnImportFile"></button>
+                <button id="btn-clear-script" class="g-btn is-xs" type="button" data-i18n="btnClear"></button>
+                <input id="inp-script-file" type="file" accept=".js,.txt,.json" style="display:none;" />
+              </div>
+            </div>
+            <textarea id="txt-ai-script" class="code-textarea" spellcheck="false"></textarea>
+          </div>
+
+          <div id="src-builtin-pane" class="src-pane hidden">
+            <div class="builtin-note" data-i18n="builtinDesc"></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODALS: SAVE SLOTS / SETTINGS / HELP / QUIT
+       ====================================================================== -->
+  <div id="slots-modal" class="modal-overlay hidden" role="dialog" aria-modal="true"></div>
+  <div id="settings-modal" class="modal-overlay hidden" role="dialog" aria-modal="true"></div>
+  <div id="help-modal" class="modal-overlay hidden" role="dialog" aria-modal="true"></div>
+  <div id="quit-modal" class="modal-overlay hidden" role="dialog" aria-modal="true"></div>
+
+  <div id="toast" class="toast"></div>
+
+  <!-- Mobile Portrait Orientation Guard -->
+  <div id="rotate-guard" class="rotate-guard" aria-label="横屏提示">
+    <div class="rotate-phone-ico" aria-hidden="true"></div>
+    <div class="rotate-title">请将手机横屏游玩</div>
+    <div class="rotate-sub">3D 赛车展厅、车库调校与双拇指手柄在横屏下拥有最佳视野与操控体验</div>
+    <button type="button" class="g-btn" id="btn-rotate-dismiss">先竖屏浏览一下</button>
+  </div>
+
+  <script src="js/transition.js?v=2"></script>
+  <script src="js/tutorial.js?v=1"></script>
+  <script src="js/bgm.js?v=2"></script>
+  <script src="js/season1.js?v=1"></script>
+  <script src="js/garage3d.js?v=2"></script>
+  <script src="js/menu.js?v=141"></script>
+</body>
+</html>

@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>KISA Racing · AI 竞速之王</title>
+  <link rel="stylesheet" href="css/style.css?v=138" />
+</head>
+<body>
+  <div id="viewport-wrap">
+    <canvas id="gl-canvas"></canvas>
+    <canvas id="hud-canvas"></canvas>
+
+    <!-- Top-Right Quick Navigation Pill (never collides with left Timing Tower) -->
+    <div id="top-nav-pill" class="glass-panel">
+      <a class="audio-pill-btn nav-pill-link" id="btn-home-menu" href="index.html" title="返回主菜单">🏠 主菜单</a>
+      <a class="audio-pill-btn nav-pill-link" id="btn-back-garage" href="index.html#garage" title="返回车库配车">🔧 车库</a>
+    </div>
+
+    <!-- Top Race Header -->
+    <div id="top-banner" class="glass-panel">
+      <span class="lap-counter" id="lap-text">LAP 1 / 5</span>
+      <span class="race-clock" id="clock-text">00:00.0</span>
+      <span class="weather-pill" id="weather-tag">☀️ 晴朗干地</span>
+      <span class="cam-mode-tag" id="cam-tag">🎥 智能导播 · 50°全局俯视</span>
+      <button class="audio-pill-btn active" id="btn-audio-toggle" type="button" title="点击开关引擎/漂移/雷雨/爆炸音效 (快捷键 M)">🔊 音效</button>
+      <button class="audio-pill-btn" id="btn-pause-toggle" type="button" title="暂停比赛 / 快捷设置 (快捷键 ESC)">⏸ 暂停</button>
+    </div>
+
+    <!-- Global Broadcast Banner for 3+3 Item Waves & Single P1 Leader Bomb! -->
+    <div id="global-alert-banner" class="glass-panel">
+      <div class="alert-title" id="global-alert-title"></div>
+      <div class="alert-sub" id="global-alert-sub"></div>
+    </div>
+
+    <!-- GP Closing Countdown Pill (triggered after P1 crosses finish line: 60s countdown) -->
+    <div id="gp-cutoff-pill" class="glass-panel"></div>
+
+    <!-- Player Active BOX / Pit-Lane Assistance Guidance Pill -->
+    <div id="pit-assist-pill" class="glass-panel"></div>
+
+    <!-- Right-Side Pit Strategy & Servicing Drawer (slides in from right, matching right-side pit garages!) -->
+    <aside id="pit-right-drawer" class="glass-panel" aria-label="维修站策略面板">
+      <div class="prd-head">
+        <div>
+          <div class="prd-kicker">PIT LANE SERVICE · 维修站作业</div>
+          <div class="prd-title" id="prd-car-title">#01 赛车进站</div>
+        </div>
+        <span class="prd-quota-badge" id="prd-quota">进站 3/3</span>
+      </div>
+
+      <div class="prd-status-grid">
+        <div class="prd-stat">
+          <span class="prd-stat-lbl">当前轮胎</span>
+          <strong id="prd-cur-tire">🔴 干地 100%</strong>
+        </div>
+        <div class="prd-stat">
+          <span class="prd-stat-lbl">车身耐久</span>
+          <strong id="prd-cur-hp">100%</strong>
+        </div>
+        <div class="prd-stat">
+          <span class="prd-stat-lbl">赛道天气</span>
+          <strong id="prd-cur-wx">☀️ 晴朗</strong>
+        </div>
+      </div>
+
+      <div id="prd-config-view">
+        <div class="prd-sec-lbl">选择轮胎方案 <span class="prd-key-hint">快捷键 1 / 2 / 3</span></div>
+        <div class="prd-tire-list">
+          <button type="button" class="prd-opt-btn active" id="prd-tire-slick" data-tire="slick">
+            <span class="prd-opt-left"><b>🔴 更换干地软胎</b><small>干地抓地与极速最优</small></span>
+            <span class="prd-opt-right"><em class="prd-rec-tag" id="prd-rec-slick">推荐</em><strong>+6.0s</strong></span>
+          </button>
+          <button type="button" class="prd-opt-btn" id="prd-tire-wet" data-tire="wet">
+            <span class="prd-opt-left"><b>🔵 更换湿地全雨胎</b><small>雨天防打滑、泥地更稳</small></span>
+            <span class="prd-opt-right"><em class="prd-rec-tag" id="prd-rec-wet">推荐</em><strong>+6.0s</strong></span>
+          </button>
+          <button type="button" class="prd-opt-btn" id="prd-tire-keep" data-tire="keep">
+            <span class="prd-opt-left"><b>⏭️ 保留当前轮胎</b><small>不换胎，节省 6 秒进站时间</small></span>
+            <span class="prd-opt-right"><strong>+0.0s</strong></span>
+          </button>
+        </div>
+
+        <label class="prd-repair-row" id="prd-repair-label">
+          <input type="checkbox" id="prd-repair-chk" checked />
+          <span class="prd-opt-left"><b>🛠️ 修复车身耐久至 100%</b><small id="prd-repair-sub">消除受损减速与起火风险</small></span>
+          <strong class="prd-repair-sec" id="prd-repair-sec">+0.0s</strong>
+        </label>
+
+        <div class="prd-summary-bar">
+          <span>预计停站作业耗时</span>
+          <strong id="prd-total-sec">6.0 秒</strong>
+        </div>
+
+        <button type="button" class="prd-confirm-btn" id="prd-confirm-btn">✅ 确认开始作业 (Enter)</button>
+      </div>
+
+      <div id="prd-progress-view" style="display:none;">
+        <div class="prd-prog-title" id="prd-prog-title">🔧 技师团队正在全力作业...</div>
+        <div class="prd-prog-track"><div class="prd-prog-fill" id="prd-prog-fill" style="width:0%;"></div></div>
+        <div class="prd-prog-meta">
+          <span id="prd-prog-detail">换胎与检修中</span>
+          <strong id="prd-prog-rem">6.0s</strong>
+        </div>
+        <div class="prd-prog-foot" id="prd-prog-foot">作业完成后将自动驶出维修站</div>
+      </div>
+    </aside>
+
+    <!-- Left F1 Live Timing Tower (12 Cars in Grand Prix Mode) -->
+    <div id="timing-tower" class="glass-panel">
+      <div class="tower-header">
+        <span id="tower-title">实时排名 (点选跟拍)</span>
+        <span id="tower-gap-title">轮胎 / 耐久 / 差距</span>
+      </div>
+      <div id="tower-rows"></div>
+    </div>
+
+    <!-- Left 720m Proving Ground ("科目三") 6-Team Exam Console (shown in Test Arena Mode!) -->
+    <div id="test-arena-panel" class="glass-panel" style="display:none;">
+      <div class="tower-header">
+        <span>🏁 科目三试车榜</span>
+        <span>评级 / 机会</span>
+      </div>
+      <div id="test-team-rows"></div>
+      <div class="test-panel-actions">
+        <button class="ctrl-btn" id="btn-reset-test-quotas" type="button" title="清空摸底记录，恢复全员2次机会">🔄 重置2次配额</button>
+        <button class="ctrl-btn accent-export" id="btn-go-gp-finals" type="button">🏁 带进化代码进五圈正赛</button>
+      </div>
+    </div>
+
+    <!-- Center Broadcast Scorecard Popup after finishing a 720m Proving Ground Run! -->
+    <div id="test-scorecard-card" class="glass-panel">
+      <div class="sc-head">
+        <div>
+          <div class="sc-team" id="sc-team-title">Claude 车队 · 第 1/2 次摸底测试</div>
+          <div class="sc-sub" id="sc-badge-sub">S级 · 赛道教科书</div>
+        </div>
+        <div class="sc-stamp" id="sc-grade-stamp">S</div>
+      </div>
+      <div class="sc-metrics" id="sc-metrics-grid"></div>
+      <div class="sc-roast" id="sc-roast-text"></div>
+      <div class="sc-actions">
+        <button class="ctrl-btn accent-studio" id="btn-sc-feedback" type="button">📋 复制一测报告并打开改v2代码</button>
+        <button class="ctrl-btn accent-pit" id="btn-sc-retry" type="button">▶️ 立即跑第2次测试</button>
+        <button class="ctrl-btn" id="btn-sc-close" type="button">✖ 收起</button>
+      </div>
+    </div>
+
+    <!-- Right Team Radio Toast Feed -->
+    <div id="radio-stack"></div>
+
+    <!-- Bottom-Right Focus Car Telemetry -->
+    <div id="telemetry-card" class="glass-panel">
+      <div class="tele-top">
+        <span class="tele-driver" id="tele-driver">#01 Claude-1 (小克)</span>
+        <span class="tele-quota" id="tele-quota">进站:3/3 · 代码v1</span>
+      </div>
+      <div class="tele-speed-row">
+        <div class="speed-gear-wrap">
+          <div>
+            <span class="speed-big" id="tele-speed">0</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+        </div>
+        <div class="gear-mode-btn" id="gear-cluster" title="点击或按 R 切换自动挡/手动挡 (Shift升档 / Ctrl降档)">
+          <span class="gear-mode-pill" id="tele-gear-mode">自动 AT</span>
+        </div>
+        <span class="surface-chip" id="tele-surface">柏油赛道</span>
+      </div>
+      <!-- Full 7-Slot Visual Gear Ladder: R · 1 · 2 · 3 · 4 · 5 · 6 -->
+      <div class="gear-ladder" id="gear-ladder" title="Shift 升档 / Ctrl 降档 / R 切自动手动">
+        <span class="gl-cell is-rev" data-gear="-1">R</span>
+        <span class="gl-cell active" data-gear="1">1</span>
+        <span class="gl-cell" data-gear="2">2</span>
+        <span class="gl-cell" data-gear="3">3</span>
+        <span class="gl-cell" data-gear="4">4</span>
+        <span class="gl-cell" data-gear="5">5</span>
+        <span class="gl-cell" data-gear="6">6</span>
+      </div>
+      <div class="rpm-strip-wrap">
+        <div class="rpm-bar-track"><div class="rpm-bar-fill" id="bar-rpm" style="width:20%;"></div></div>
+        <span class="rpm-lbl" id="val-rpm">1800 RPM</span>
+      </div>
+      <div class="tele-bars">
+        <div class="bar-line">
+          <span id="lbl-tire">🔴 干地胎</span>
+          <div class="bar-track"><div class="bar-fill" id="bar-tire" style="width:100%;background:#10B981;"></div></div>
+          <span id="val-tire">100%</span>
+        </div>
+        <div class="bar-line">
+          <span id="lbl-hp">🛠️ 车辆耐久</span>
+          <div class="bar-track"><div class="bar-fill" id="bar-hp" style="width:100%;background:#10B981;"></div></div>
+          <span id="val-hp">100%</span>
+        </div>
+        <div class="bar-line">
+          <span id="lbl-skill">🛡️ 护盾</span>
+          <div class="bar-track"><div class="bar-fill" id="bar-skill" style="width:50%;background:#38BDF8;"></div></div>
+          <span id="val-skill">充能</span>
+        </div>
+        <div class="bar-line">
+          <span id="lbl-drift">💨 漂移条</span>
+          <div class="bar-track"><div class="bar-fill" id="bar-drift" style="width:0%;background:#A855F7;"></div></div>
+          <span id="val-drift">0%</span>
+        </div>
+      </div>
+      <div class="stats-dots" id="tele-stats">
+        极速:3 · 稳定:2 · 操控:4 · 充能:1
+      </div>
+    </div>
+
+    <!-- Replay Scrubber, Predictive Highlights & Collapsible Creator Export Studio Bar -->
+    <div id="replay-studio-bar" class="glass-panel is-compact">
+      <div class="rep-highlights" id="rep-highlights-row">
+        <span class="rep-hint">🔮 高光时间轴：暂无事件</span>
+      </div>
+      <div class="rep-controls-row">
+        <button class="ctrl-btn" id="btn-rep-play">⏸️ 暂停</button>
+        <select class="studio-select" id="sel-rep-speed">
+          <option value="1">1.0x 正常</option>
+          <option value="0.5">0.5x 慢动作</option>
+          <option value="2">2.0x 快进</option>
+        </select>
+        <input type="range" id="rep-scrubber" min="0" max="100" step="0.03" value="0" />
+        <span class="rep-time-lbl" id="rep-time-lbl">00:00.0 / 00:00.0</span>
+        <button class="ctrl-btn accent-studio" id="btn-rep-minimize" type="button" title="展开/收起视频剪辑、镜头锁定与高清导出工具">🎬 剪辑/导出 ▾</button>
+        <button class="ctrl-btn" id="btn-rep-exit" type="button">🟢 退出回放</button>
+        <input type="file" id="inp-rep-file" accept=".json" style="display:none;" />
+        <input type="file" id="inp-rep-batch" accept=".json" multiple style="display:none;" />
+      </div>
+      <div class="rep-override-row" id="rep-override-row">
+        <span class="rep-hint" id="rep-cur-seg-lbl">🔒 全片导播已锁定</span>
+        <button class="ctrl-btn accent-pin" id="btn-pin-mark" type="button" title="遇到满意段落点起点→终点，整段多刀连切永久锁死（抽卡重算/导出都不变，快捷键 P）">✅ 固定片段 (P)</button>
+        <button class="ctrl-btn accent-issue" id="btn-issue-mark" type="button" title="先点一次记起点(K)，可直接点左侧排名切去拍中后排车，或播到结尾点终点；这段在抽卡重算时不会被覆盖">🎯 标问题/改时段 (K)</button>
+        <button class="ctrl-btn" id="btn-rep-rebake" type="button" title="已固定和标出问题的时段全部原封不动，仅对未固定段落抽新版本重算">🎲 抽卡重算</button>
+        <button class="ctrl-btn" id="btn-rep-save">💾 存回放</button>
+        <button class="ctrl-btn" id="btn-rep-load">📂 读回放</button>
+        <button class="ctrl-btn accent-export" id="btn-rep-batch-export" type="button" title="可一次多选多场测试回放 .json，自动按顺序连续导出 1080p MP4 视频+镜头日志">📦 批量导MP4</button>
+        <div class="rep-override-list" id="rep-override-list"></div>
+      </div>
+      <div class="rep-issue-row" id="rep-issue-row">
+        <span class="rep-hint" id="rep-issue-pending-lbl" style="display:none;color:#FCA5A5;font-weight:800;"></span>
+        <div class="rep-override-list" id="rep-issue-list"></div>
+        <button class="ctrl-btn accent-studio" id="btn-issue-report" type="button" title="把标好的问题时段、对应镜头和车况汇总成清单，可一键复制、保存TXT或直接打印发给AI修改">📋 打印/复制问题单</button>
+      </div>
+      <div class="rep-export-row">
+        <span style="font-size:11.5px;color:#BAE6FD;font-weight:800;">🎬 成片渲染：</span>
+        <select class="studio-select" id="sel-export-engine" title="离线逐帧渲染完全不受电脑性能影响，固定 60/30FPS + CRF14 压制绝不掉帧发糊">
+          <option value="offline60">✨ 离线无损 · 60FPS绝不模糊 (强烈推荐)</option>
+          <option value="offline30">⚡ 离线超清 · 30FPS省一半时间</option>
+          <option value="realtime">🔊 实时录屏 · 带游戏音效 (看显卡)</option>
+        </select>
+        <select class="studio-select" id="sel-export-res" title="选择导出视频分辨率（离线模式下2K/4K也能稳60FPS，只看渲染耗时）">
+          <option value="1080p">📺 1080P 极清 (1920×1080 · 36Mbps)</option>
+          <option value="1440p">💎 2K 超清 (2560×1440 · 52Mbps)</option>
+          <option value="2160p">🎬 4K 原画 (3840×2160 · 80Mbps)</option>
+        </select>
+        <select class="studio-select" id="sel-export-dir" title="选择导出保存位置（正赛 2K/4K 建议存 D盘，空间充裕）">
+          <option value="e">💾 存E盘 (E:\KISA_racing\exports)</option>
+          <option value="d">💾 存D盘 (D:\KISA_exports · 空间足推荐)</option>
+        </select>
+        <select class="studio-select" id="sel-export-hud">
+          <option value="hud">📺 带赛事转播UI版 (自动隐藏底部按钮)</option>
+          <option value="clean">✨ 纯享无UI电影素材版 (适合片头/慢镜)</option>
+        </select>
+        <select class="studio-select" id="sel-export-scope">
+          <option value="full">🏁 从头到尾渲染整场完整比赛</option>
+          <option value="range">✂️ 自选时间段</option>
+          <option value="clip12">⚡ 从当前位置渲染 12 秒高光片段</option>
+        </select>
+        <span id="export-range-box" style="display:none;font-size:11px;color:#E2E8F0;">
+          从 <input class="studio-input time-input" id="inp-export-start" value="00:00.0" size="7" />
+          到 <input class="studio-input time-input" id="inp-export-end" value="00:30.0" size="7" />
+        </span>
+        <select class="studio-select" id="sel-export-cam" title="锁定机位后整段导出都用这个镜头，方便剪辑时多机位对齐切换">
+          <option value="auto">🎥 机位：智能导播</option>
+          <option value="broadcast">🦅 机位：50°全局</option>
+          <option value="closeup">🎬 机位：贴地特写</option>
+          <option value="side">🚗 机位：侧面跟拍</option>
+          <option value="onboard">👁️ 机位：车载视角</option>
+          <option value="tcam">🎯 机位：车尾追拍</option>
+          <option value="rear">🪞 机位：后视镜</option>
+          <option value="front">⚡ 机位：迎面跟拍</option>
+          <option value="trackside">📡 机位：路边机位</option>
+          <option value="junction">📹 机位：路口迎头</option>
+          <option value="overview">🗺️ 机位：全图俯视</option>
+        </select>
+        <select class="studio-select" id="sel-export-car" title="跟拍哪台车">
+          <option value="auto">🏎️ 跟拍：导播自动选</option>
+        </select>
+        <button class="ctrl-btn accent-export" id="btn-export-video">🎥 导出高清视频</button>
+        <button class="ctrl-btn accent-studio" id="btn-export-shotlog" type="button" title="1秒导出整场每一段导播机位+战况JSON，直接发给AI写专业解说词">📝 导出镜头单</button>
+        <button class="ctrl-btn accent-studio" id="btn-batch-stats-rep">📊 百场统计</button>
+      </div>
+    </div>
+
+    <!-- Live Video Rendering Progress Pill -->
+    <div id="export-progress-pill" class="glass-panel">
+      <span id="export-progress-text">🔴 正在合成 1080P 60帧视频... 0%</span>
+      <button class="ctrl-btn accent-pit" id="btn-export-stop">⏹️ 完成并立即下载视频</button>
+    </div>
+
+    <!-- Compact Driving Key Legend (visible whenever player is driving) -->
+    <div id="drive-keys-bar" class="glass-panel">
+      <span><b>W</b> 油门</span>
+      <span><b>S</b> 刹车/倒车</span>
+      <span><b>A/D</b> 转向</span>
+      <span><b>空格</b> 漂移</span>
+      <span><b>E</b> 技能/进站接管</span>
+      <span><b>Q</b> BOX进站</span>
+      <span><b>Shift/Ctrl</b> 升降档</span>
+      <span><b>R</b> 自动/手动</span>
+      <span><b>V</b> 后视镜</span>
+      <span><b>C</b> 视角</span>
+    </div>
+
+    <!-- Clean Bottom Control Bar (Teenager-Friendly!) -->
+    <div id="director-bar" class="glass-panel is-clean-bar">
+      <button class="ctrl-btn" id="btn-cycle-cam" type="button" title="循环切换驾驶/转播视角 (快捷键 C)">🎥 切视角 (C)</button>
+      <button class="ctrl-btn" id="btn-drive" type="button">🏎️ 试驾 (T)</button>
+      <button class="ctrl-btn" id="btn-box-toggle" type="button" style="display:none;" title="预约/取消进站维修，进站通道内按 E 自动接管 (快捷键 Q)">🔧 BOX (Q)</button>
+      <button class="ctrl-btn" id="btn-quick-restart" type="button" title="重新开始本场比赛">🔄 重开</button>
+      <button class="ctrl-btn accent-studio" id="btn-fast-sim" type="button">⏩ 快进看排名</button>
+      <button class="ctrl-btn" id="btn-more-tools" type="button" title="展开机位、回放、百场统计与演练工具">🛠️ 更多 ▾</button>
+    </div>
+
+    <!-- Collapsible Power-User & Creator Tools Drawer -->
+    <div id="more-tools-drawer" class="glass-panel">
+      <div class="mtd-section">
+        <span class="mtd-lbl">🎥 导播机位</span>
+        <button class="ctrl-btn active" data-cam="auto">智能导播</button>
+        <button class="ctrl-btn" data-cam="broadcast">50°全局</button>
+        <button class="ctrl-btn" data-cam="closeup">贴地特写</button>
+        <button class="ctrl-btn" data-cam="junction">路口迎头</button>
+        <button class="ctrl-btn" data-cam="overview">全图俯视</button>
+        <select class="studio-select cam-extra-select" id="sel-cam-extra" title="更多机位（快捷键 5~0）">
+          <option value="">更多机位 ▾</option>
+          <option value="side">🚗 侧面跟拍 (5)</option>
+          <option value="onboard">👁️ 车载视角 (6)</option>
+          <option value="tcam">🎯 车尾追拍 (7)</option>
+          <option value="rear">🪞 后视镜 (8)</option>
+          <option value="front">⚡ 迎面跟拍 (9)</option>
+          <option value="trackside">📡 路边机位 (0)</option>
+        </select>
+      </div>
+      <div class="mtd-section">
+        <span class="mtd-lbl">🏁 赛事工具</span>
+        <button class="ctrl-btn accent-export" id="btn-open-replay">🎞️ 回放工作室</button>
+        <button class="ctrl-btn accent-studio" id="btn-batch-stats">📊 百场统计</button>
+        <button class="ctrl-btn accent-pit" id="btn-arena-switch">🧪 科目三测试场</button>
+        <button class="ctrl-btn accent-studio" id="btn-open-setup">📋 赛前导入AI脚本</button>
+        <button class="ctrl-btn" id="btn-pixel">🎨 微缩3D</button>
+      </div>
+      <div class="mtd-section">
+        <span class="mtd-lbl">⚡ 赛道演练</span>
+        <button class="ctrl-btn" id="btn-weather-test">🌧️ 晴/雨</button>
+        <button class="ctrl-btn" id="btn-items-test">🎁 空投道具</button>
+        <button class="ctrl-btn" id="btn-bomb-test">💣 路障炸弹</button>
+        <button class="ctrl-btn" id="btn-pit-lane-test">🟢 进站演示</button>
+        <button class="ctrl-btn accent-pit" id="btn-pit-now">🔧 维修区改码</button>
+        <button class="ctrl-btn" id="btn-heli-test">🚁 直升机</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pre-Race AI Teams Setup & Script Importer Modal -->
+  <div id="setup-modal-backdrop" class="modal-backdrop">
+    <div id="setup-modal" class="glass-panel">
+      <div class="modal-head">
+        <div class="modal-title">📋 赛前备战工作台 · AI 车队脚本导入</div>
+        <span class="pit-auto-toggle">🚩 建议回到「🔧 车库」可视化调整车队与加点；此处可直接粘贴/调试 AI 驾驶代码</span>
+      </div>
+
+      <div class="team-tabs" id="setup-team-tabs"></div>
+
+      <div class="modal-grid">
+        <div class="modal-box">
+          <label id="lbl-setup-prompt-step">① 复制盲测参赛规则发给订阅 AI，再把 AI 的回复整段粘在下方：</label>
+          <div style="display:flex;gap:8px;margin-bottom:8px;">
+            <button class="ctrl-btn accent-studio" id="btn-copy-comp-prompt" type="button">📋 一键复制发给该AI的参赛规则Prompt</button>
+            <button class="ctrl-btn accent-pit" id="btn-parse-ai-reply" type="button">⚡ 解析下方粘贴内容并填入右侧</button>
+          </div>
+          <textarea class="modal-textarea" id="setup-paste-box" style="height:245px;" placeholder="把 Claude / DeepSeek / GPT / Gemini / Grok / 豆包 回复的整段内容（含 ```json 代码块）直接粘贴到这里，点上方【⚡解析】即可一键自动填好配点、技能和脚本！"></textarea>
+        </div>
+
+        <div class="modal-box">
+          <label>② 当前车队双车 10 点配置（每项 0~4，合计=10）与实时脚本 drive(obs)：</label>
+          <div class="car-cfg-card" id="car-cfg-0"></div>
+          <div class="car-cfg-card" id="car-cfg-1"></div>
+          <textarea class="modal-textarea" id="setup-code-box" style="height:142px;" spellcheck="false"></textarea>
+        </div>
+      </div>
+
+      <div id="v2-timer-bar" class="conversion-bar" style="display:none;">
+        <span>⏱️ 本轮 AI 改代码用时（复制科目三成绩单时自动开始，保存成功自动停；修 bug 的轮次继续累计。v2 + v3 两轮合计决定正赛发车顺序，越快越靠前）：</span>
+        <span style="display:flex;align-items:center;gap:6px;">
+          <span id="v2-timer-display" style="font-variant-numeric:tabular-nums;color:#FDE68A;min-width:64px;text-align:right;">0.0s</span>
+          <button class="ctrl-btn" id="btn-v2-timer-start" type="button">▶️ 开始/继续</button>
+          <button class="ctrl-btn" id="btn-v2-timer-pause" type="button">⏸️ 暂停</button>
+          <button class="ctrl-btn" id="btn-v2-timer-reset" type="button">↺ 清零</button>
+          <span>或手动填：</span>
+          <input type="number" id="v2-timer-input" min="0" step="1" style="width:76px;" class="cfg-inp-name" placeholder="秒" />
+          <span>秒</span>
+        </span>
+      </div>
+
+      <div id="setup-status-msg" class="setup-status">💡 提示：你可以给6支参赛车队逐一粘贴导入，也可以先改几支直接发车！</div>
+
+      <div class="modal-actions">
+        <button class="ctrl-btn" id="btn-setup-close" type="button">返回赛场</button>
+        <button class="ctrl-btn accent-studio" id="btn-setup-save-team" type="button">💾 验证并保存当前车队</button>
+        <button class="ctrl-btn accent-pit" id="btn-setup-restart-race" type="button">🚦 保存并重新发车（清空重录新回放）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Subscription Pit-Stop Pause & Time-Conversion Script Hot-Reload Modal -->
+  <div id="pit-modal-backdrop">
+    <div id="pit-modal" class="glass-panel">
+      <div class="modal-head">
+        <div class="modal-title" id="modal-car-title">🔧 维修区暂停 · AI 订阅改脚本热更新</div>
+        <span style="font-size:12px;color:#94A3B8;">比赛已冻结 · 确认后其他11车继续跑，本车按换算时间读条</span>
+      </div>
+
+      <div class="modal-grid">
+        <div class="modal-box">
+          <label>① 自动生成的单圈遥测战报（一键复制发给 Claude / DeepSeek / GPT 网页端）</label>
+          <textarea class="modal-textarea" id="pit-prompt-box" readonly></textarea>
+          <button class="ctrl-btn" id="btn-copy-prompt" style="margin-top:6px;">📋 复制战报提示词</button>
+        </div>
+        <div class="modal-box">
+          <label>② 粘贴 AI 修改后的控制脚本 drive(obs)（支持躲炸弹与晴雨策略，热编译生效）</label>
+          <textarea class="modal-textarea" id="pit-code-box" spellcheck="false"></textarea>
+        </div>
+      </div>
+
+      <div class="conversion-bar">
+        <div class="tire-select-group">
+          <span>更换轮胎配方：</span>
+          <button class="ctrl-btn active" id="btn-tire-slick" type="button">🔴 干地软胎 (Slick)</button>
+          <button class="ctrl-btn" id="btn-tire-wet" type="button">🔵 湿地全雨胎 (Wet)</button>
+        </div>
+        <div>
+          改代码耗时：
+          <input type="range" id="pit-mins-slider" min="10" max="90" step="5" value="30" style="vertical-align:middle;width:130px;" />
+          <span id="pit-mins-val" style="color:#FDE68A;">30 分钟</span>
+        </div>
+        <div id="pit-wait-preview" style="color:#38BDF8;">
+          读条：6s换胎 + 9.0s = 15.0 秒
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="ctrl-btn" id="btn-pit-cancel">⚡ 仅6s极速换胎出站 (不扣代码配额)</button>
+        <button class="ctrl-btn accent-pit" id="btn-pit-apply">✅ 写入新脚本+换胎 (扣1配额)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 100-race statistics (same config as the broadcast race, no rendering, Web Workers) -->
+  <div id="stats-modal-backdrop" class="modal-backdrop">
+    <div id="stats-modal" class="glass-panel">
+      <div class="modal-head">
+        <div class="modal-title" id="stats-title">📊 百场统计 · 同一套代码重复跑</div>
+        <span id="stats-sub" style="font-size:12.5px;color:#94A3B8;">转播场 = 第 1 场（预先指定，非挑选）</span>
+      </div>
+      <div class="conversion-bar" id="stats-controls">
+        <span style="display:flex;align-items:center;gap:8px;">场数（含转播场）：
+          <input type="number" id="stats-count" class="cfg-inp-name" min="2" max="1000" step="1" value="100" style="width:80px;" />
+          并行线程：<input type="number" id="stats-workers" class="cfg-inp-name" min="1" max="16" step="1" value="4" style="width:60px;" />
+        </span>
+        <span id="stats-progress" style="color:#FDE68A;font-variant-numeric:tabular-nums;">未开始</span>
+        <span style="display:flex;gap:8px;">
+          <button class="ctrl-btn accent-pit" id="btn-stats-start" type="button">▶️ 开始批量跑</button>
+          <button class="ctrl-btn" id="btn-stats-stop" type="button">⏹️ 停止</button>
+        </span>
+      </div>
+      <div id="stats-config-note" class="setup-status"></div>
+      <div id="stats-results"></div>
+      <div class="modal-actions">
+        <button class="ctrl-btn accent-studio" id="btn-stats-json" type="button">💾 导出 JSON</button>
+        <button class="ctrl-btn accent-studio" id="btn-stats-csv" type="button">💾 导出 CSV</button>
+        <button class="ctrl-btn" id="btn-stats-close" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Issue Markers Print / Copy Report Modal -->
+  <div id="issue-report-modal-backdrop" class="modal-backdrop">
+    <div id="issue-report-modal" class="glass-panel">
+      <div class="modal-head">
+        <div class="modal-title" id="issue-report-title">📋 回放问题时段反馈单（可直接复制发给AI，或直接打印）</div>
+        <span style="font-size:12px;color:#94A3B8;">包含精确分:秒 + 当时导播机位/跟拍车 + 前四车距与场上事故快照</span>
+      </div>
+      <textarea id="issue-report-text" spellcheck="false"></textarea>
+      <div class="modal-actions">
+        <button class="ctrl-btn accent-pit" id="btn-issue-copy" type="button">📋 一键复制全部</button>
+        <button class="ctrl-btn accent-studio" id="btn-issue-print" type="button">🖨️ 打印 / 存PDF</button>
+        <button class="ctrl-btn accent-studio" id="btn-issue-txt" type="button">💾 下载 TXT</button>
+        <button class="ctrl-btn" id="btn-issue-clear" type="button">🗑️ 清空已标问题</button>
+        <button class="ctrl-btn" id="btn-issue-close" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Red flag standings card (live view) -->
+  <div id="rf-rank-card" class="glass-panel"></div>
+
+  <!-- Post-Race Final Standings & Results Modal -->
+  <div id="results-modal-backdrop" class="modal-backdrop">
+    <div id="results-modal" class="glass-panel">
+      <div class="res-head">
+        <div>
+          <div class="res-kicker" id="res-kicker">GRAND PRIX CLASSIFICATION · 完赛成绩单</div>
+          <div class="res-title" id="res-title">🏆 比赛结束 · 最终排名</div>
+          <div class="res-meta" id="res-meta"></div>
+        </div>
+        <div class="res-winner-badge" id="res-winner-badge"></div>
+      </div>
+      <!-- AAA 3-Column Olympic Podium Showcase (P2 · P1 CHAMPION · P3) -->
+      <div class="res-podium-row" id="res-podium-row"></div>
+      <div class="res-grid">
+        <div class="res-card">
+          <div class="res-card-title">🏁 车手总排名 (Driver Standings)</div>
+          <div class="res-table-wrap">
+            <table class="res-table" id="res-driver-table">
+              <thead>
+                <tr>
+                  <th>名次</th><th>车手</th><th>车队</th><th>用时 / 差距</th><th>积分</th><th>进站</th><th>起火</th>
+                </tr>
+              </thead>
+              <tbody id="res-driver-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="res-card">
+          <div class="res-card-title">🏆 车队积分榜 (Constructors)</div>
+          <div class="res-table-wrap">
+            <table class="res-table" id="res-team-table">
+              <thead>
+                <tr>
+                  <th>名次</th><th>车队</th><th>积分</th><th>最好名次</th><th>总进站</th><th>起火</th>
+                </tr>
+              </thead>
+              <tbody id="res-team-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="modal-actions res-actions">
+        <button class="ctrl-btn accent-pit" id="btn-res-rematch" type="button">🔄 再来 1 局</button>
+        <a class="ctrl-btn accent-studio nav-pill-link" id="btn-res-garage" href="index.html#garage">🔧 返回车库</a>
+        <a class="ctrl-btn nav-pill-link" id="btn-res-home" href="index.html">🏠 返回主界面</a>
+        <button class="ctrl-btn" id="btn-res-replay" type="button">🎞️ 观看回放</button>
+        <button class="ctrl-btn" id="btn-res-close" type="button">✖ 关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-Race AAA 2-View Pause Menu (Main Menu -> Settings Sub-Panel, ESC on PC / Pause Button on Mobile) -->
+  <div id="pause-modal-backdrop" class="modal-backdrop">
+    <div id="pause-modal" class="glass-panel">
+      <div class="pm-head">
+        <div>
+          <div class="pm-kicker" id="pm-kicker">RACE PAUSED · 比赛已暂停</div>
+          <div class="pm-title" id="pm-title">⏸ 游戏暂停</div>
+        </div>
+        <button type="button" class="ctrl-btn" id="btn-pause-x">✖</button>
+      </div>
+
+      <!-- View A: Clean 5-Button AAA Main Pause Menu -->
+      <div class="pm-menu-view" id="pm-main-view">
+        <button type="button" class="pm-menu-btn is-primary" id="btn-pause-resume">
+          <span class="pm-m-left"><b>▶️ 继续比赛</b><small>RESUME RACE · ESC</small></span>
+          <span class="pm-m-arrow">→</span>
+        </button>
+        <button type="button" class="pm-menu-btn" id="btn-pause-open-settings">
+          <span class="pm-m-left"><b>⚙️ 游戏设置</b><small>音乐 / 音效 / 灵敏度 / 震动 / 手柄</small></span>
+          <span class="pm-m-arrow">→</span>
+        </button>
+        <button type="button" class="pm-menu-btn" id="btn-pause-restart">
+          <span class="pm-m-left"><b>🔄 重新开始本局</b><small>RESTART RACE</small></span>
+          <span class="pm-m-arrow">→</span>
+        </button>
+        <button type="button" class="pm-menu-btn" id="btn-pause-garage">
+          <span class="pm-m-left"><b>🔧 返回 3D 车库</b><small>3D GARAGE</small></span>
+          <span class="pm-m-arrow">→</span>
+        </button>
+        <button type="button" class="pm-menu-btn is-subtle" id="btn-pause-home">
+          <span class="pm-m-left"><b>🏠 返回主界面</b><small>MAIN MENU</small></span>
+          <span class="pm-m-arrow">→</span>
+        </button>
+      </div>
+
+      <!-- View B: Settings Sub-Panel (shown only when clicking ⚙️ 游戏设置) -->
+      <div class="pm-settings-view" id="pm-settings-view" style="display:none;">
+        <div class="pm-settings-box">
+          <div class="pm-set-row">
+            <span>🎵 背景音乐</span>
+            <div class="pm-slider-wrap">
+              <input type="range" id="pm-bgm-slider" min="0" max="100" value="45" />
+              <span class="pm-slider-val" id="pm-bgm-val">45%</span>
+            </div>
+          </div>
+          <div class="pm-set-row">
+            <span>🔊 引擎音效</span>
+            <div class="pm-slider-wrap">
+              <input type="range" id="pm-sfx-slider" min="0" max="100" value="70" />
+              <span class="pm-slider-val" id="pm-sfx-val">70%</span>
+            </div>
+          </div>
+          <div class="pm-set-row">
+            <span>🎮 转向灵敏度</span>
+            <div class="pm-slider-wrap">
+              <input type="range" id="pm-sens-slider" min="50" max="160" step="5" value="100" />
+              <span class="pm-slider-val" id="pm-sens-val">1.00x</span>
+            </div>
+          </div>
+          <div class="pm-set-row">
+            <span>📳 震动反馈</span>
+            <div class="pm-toggle-group">
+              <button type="button" class="pm-tog-btn active" id="pm-vib-on">开启</button>
+              <button type="button" class="pm-tog-btn" id="pm-vib-off">关闭</button>
+            </div>
+          </div>
+          <div class="pm-set-row">
+            <span>📱 手机触屏手柄</span>
+            <div class="pm-toggle-group">
+              <button type="button" class="pm-tog-btn" id="pm-touch-on">开启</button>
+              <button type="button" class="pm-tog-btn" id="pm-touch-off">关闭</button>
+            </div>
+          </div>
+        </div>
+        <div class="pm-sub-actions">
+          <button type="button" class="ctrl-btn" id="btn-pause-back">← 返回暂停菜单</button>
+          <button type="button" class="pm-btn-resume" id="btn-pause-settings-resume" style="grid-column:auto;padding:9px 16px;font-size:13px;">▶️ 继续比赛</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Portrait Orientation Guard -->
+  <div id="rotate-guard" class="rotate-guard" aria-label="横屏提示">
+    <div class="rotate-phone-ico" aria-hidden="true"></div>
+    <div class="rotate-title">请将手机横屏游玩</div>
+    <div class="rotate-sub">旋转手机进入横屏模式，解锁左手摇杆 + 右手油门/漂移/技能双拇指操控体验</div>
+    <button type="button" class="ctrl-btn" id="btn-rotate-dismiss">先竖屏浏览</button>
+  </div>
+
+  <!-- Mobile Multi-Touch Motorsport Gamepad (auto-enabled on touch devices or via Settings preview) -->
+  <div id="touch-controls-layer" aria-label="手机触屏手柄">
+    <!-- Left Thumb Zone: Analog Steering Joystick / Arrow Buttons + Rearview -->
+    <div class="tc-left-zone" id="tc-left-zone">
+      <div class="tc-left-utils">
+        <button type="button" class="tc-mini-pill" id="tc-steer-mode-btn">🕹️ 摇杆模式</button>
+        <button type="button" class="tc-mini-pill" id="tc-rear-btn">🪞 按住后视镜</button>
+      </div>
+      <div class="tc-joystick-base" id="tc-joystick-base">
+        <div class="tc-joystick-knob" id="tc-joystick-knob"></div>
+      </div>
+      <div class="tc-steer-btns">
+        <button type="button" class="tc-steer-btn" id="tc-left-btn">◀</button>
+        <button type="button" class="tc-steer-btn" id="tc-right-btn">▶</button>
+      </div>
+    </div>
+
+    <!-- Right Thumb Zone: Shift Paddles + BOX/Drift/Skill Arc + Gas/Brake Pedals -->
+    <div class="tc-right-zone">
+      <div class="tc-gear-row">
+        <button type="button" class="tc-gear-btn" id="tc-gear-down">▼ 降档</button>
+        <button type="button" class="tc-gear-btn" id="tc-gear-mode">自动 AT</button>
+        <button type="button" class="tc-gear-btn" id="tc-gear-up">▲ 升档</button>
+      </div>
+      <div class="tc-action-row">
+        <button type="button" class="tc-act-btn is-box" id="tc-box-btn"><span>🔧 BOX</span><small>进站</small></button>
+        <button type="button" class="tc-act-btn is-drift" id="tc-drift-btn"><span>💨 漂移</span><small>按住</small></button>
+        <button type="button" class="tc-act-btn is-skill" id="tc-skill-btn"><span id="tc-skill-lbl">⚡ 技能</span><small id="tc-skill-sub">点按</small></button>
+      </div>
+      <div class="tc-pedals-row">
+        <button type="button" class="tc-pedal is-brake" id="tc-brake-btn"><span>刹车/倒</span><small>BRAKE</small></button>
+        <button type="button" class="tc-pedal is-gas" id="tc-gas-btn"><span>油门</span><small>GAS</small></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/transition.js?v=2"></script>
+  <script src="js/tutorial.js?v=1"></script>
+  <script src="js/bgm.js?v=2"></script>
+  <script src="js/track.js?v=46"></script>
+  <script src="js/sim.js?v=143"></script>
+  <script src="js/season1.js?v=1"></script>
+  <script src="js/gltf_loader.js?v=32"></script>
+  <script src="js/renderer3d.js?v=126"></script>
+  <script src="js/audio.js?v=35"></script>
+  <script src="js/batch_core.js?v=45"></script>
+  <script src="js/studio.js?v=116"></script>
+  <script src="js/main.js?v=143"></script>
+</body>
+</html>

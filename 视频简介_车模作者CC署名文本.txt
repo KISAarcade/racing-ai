@@ -1,0 +1,9 @@
+【3D 赛车模型署名与致谢（100% 原创 CC Attribution 4.0）】
+本视频中 6 支 AI 车队外观模型均基于 Sketchfab 作者原创 CC-BY 4.0 开源 3D 模型进行去车标、赛事涂装与减面适配，特此感谢原作者：
+1. Claude 车队原型模型："Camaro LS-DC" by SDC PERFORMANCE (https://sketchfab.com/3d-models/none-e9c677d1c6a3454ebb4746a160129386) — CC Attribution 4.0
+2. DeepSeek 车队原型模型："Mustang_GT 2018" by Demonic Arts (https://sketchfab.com/3d-models/mustang-gt-2018-dd4365565b6b4e0ea6c06a1ca4113e3e) — CC Attribution 4.0
+3. GPT 车队原型模型："F1 Mercedes W13 Concept" by Nick Broad (https://sketchfab.com/3d-models/f1-mercedes-w13-concept-b9e85594aec847f78883343d67ee97fb) — CC Attribution 4.0
+4. Gemini 车队原型模型："( FREE ) Dodge Challenger SRT" by SDC PERFORMANCE (https://sketchfab.com/3d-models/free-dodge-challenger-srt-38a1fd572beb433fa2d26d8c1070c8fa) — CC Attribution 4.0
+5. Grok 车队原型模型："Tesla Cybertruck" by A Certain Duck (https://sketchfab.com/3d-models/tesla-cybertruck-1ab0c3f248fa47019c4311abce9731a0) — CC Attribution 4.0
+6. 豆包 车队原型模型："VW POLO R" by WolfGames36 (https://sketchfab.com/3d-models/vw-polo-r-7411505e258147a09f13bbe0a47eb975) — CC Attribution 4.0
+赛道建筑与自然环境资产：Kenney Racing Kit & Nature Kit (CC0 Public Domain)
