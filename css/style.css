@@ -11,16 +11,20 @@
 html, body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: #0B101B;
   font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   color: #F8FAFC;
+  overscroll-behavior: none;
 }
 
 #viewport-wrap {
-  position: relative;
-  width: 100vw;
-  height: 100vh;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 #gl-canvas, #hud-canvas {
@@ -2701,32 +2705,47 @@ body.is-touch-ui #drive-keys-bar {
 .tc-joystick-base::before {
   content: "";
   position: absolute;
-  width: 72%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+  width: 78%;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg,
+    rgba(250, 204, 21, 0.55) 0%,
+    rgba(56, 189, 248, 0.45) 26%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(56, 189, 248, 0.45) 74%,
+    rgba(250, 204, 21, 0.55) 100%);
   pointer-events: none;
 }
 .tc-joystick-base::after {
-  content: "‹        ›";
+  content: "‹  ·  |  ·  ›";
   position: absolute;
-  font-size: 16px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.38);
-  letter-spacing: 0.42em;
-  text-indent: 0.42em;
+  font-size: 13px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.46);
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
   pointer-events: none;
 }
 .tc-joystick-knob {
-  width: 58px;
-  height: 58px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
-  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16) 60%, rgba(15, 23, 42, 0.35));
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.48), rgba(255, 255, 255, 0.18) 60%, rgba(15, 23, 42, 0.38));
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1.5px solid rgba(255, 255, 255, 0.56);
+  border: 1.5px solid rgba(255, 255, 255, 0.62);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38), inset 0 1px 2px rgba(255, 255, 255, 0.55);
   transform: translate(0px, 0px);
   pointer-events: none;
+  transition: border-color 0.08s ease, box-shadow 0.08s ease;
+}
+.tc-joystick-knob.steer-mid {
+  border-color: rgba(56, 189, 248, 0.92);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.55), inset 0 1px 2px rgba(255, 255, 255, 0.65);
+}
+.tc-joystick-knob.steer-full {
+  border-color: rgba(250, 204, 21, 0.98);
+  box-shadow: 0 0 22px rgba(250, 204, 21, 0.68), inset 0 1px 2px rgba(255, 255, 255, 0.78);
 }
 .tc-steer-btns {
   display: none;
@@ -3055,89 +3074,183 @@ body.is-touch-ui #drive-keys-bar {
   justify-content: center;
 }
 
-/* Mobile / Touch HUD Clearances so Touch Pedals NEVER collide with Minimap, Telemetry, or Timing Tower */
+/* Mobile / Touch HUD Clearances — Clean Zero-Overlap Cockpit for Landscape Phones (even 340px tall!) */
 body.is-touch-ui #top-banner {
-  top: 8px;
+  top: 6px;
   left: 50% !important;
   transform: translateX(-50%);
-  gap: 8px;
-  padding: 4px 11px;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 9px;
 }
-body.is-touch-ui #top-banner .lap-counter { font-size: 13px; }
-body.is-touch-ui #top-banner .race-clock { font-size: 12px; padding-left: 8px; }
+body.is-touch-ui #top-banner .lap-counter { font-size: 11.5px; }
+body.is-touch-ui #top-banner .race-clock { font-size: 11px; padding-left: 6px; }
+body.is-touch-ui #top-banner .weather-pill { font-size: 10.5px; padding: 2px 7px; }
+body.is-touch-ui #top-banner .audio-pill-btn { font-size: 10.5px; padding: 2px 7px; }
 body.is-touch-ui #top-banner .cam-mode-tag { display: none; }
 
 body.is-touch-ui #telemetry-card {
   bottom: auto;
-  top: 46px;
+  top: 34px;
   left: 50%;
   right: auto;
   transform: translateX(-50%);
   width: auto;
-  min-width: 236px;
-  padding: 5px 10px 6px;
+  min-width: 178px;
+  max-width: 220px;
+  padding: 3px 9px 4px;
+  border-radius: 9px;
 }
 body.is-touch-ui #telemetry-card .tele-top,
 body.is-touch-ui #telemetry-card .tele-bars,
 body.is-touch-ui #telemetry-card .stats-dots,
 body.is-touch-ui #telemetry-card .surface-chip { display: none; }
-body.is-touch-ui #telemetry-card .tele-speed-row { margin-bottom: 3px; gap: 10px; }
-body.is-touch-ui #telemetry-card .speed-big { font-size: 22px; }
-body.is-touch-ui #telemetry-card .gear-ladder { margin: 2px 0; gap: 3px; }
-body.is-touch-ui #telemetry-card .gl-cell { height: 19px; font-size: 11px; }
-body.is-touch-ui #telemetry-card .rpm-strip-wrap { margin: 2px 0 0; }
+body.is-touch-ui #telemetry-card .tele-speed-row { margin-bottom: 2px; gap: 8px; }
+body.is-touch-ui #telemetry-card .speed-big { font-size: 19px; line-height: 1.05; }
+body.is-touch-ui #telemetry-card .speed-unit { font-size: 9px; }
+body.is-touch-ui #telemetry-card .gear-mode-pill { font-size: 9.5px; padding: 1px 6px; }
+body.is-touch-ui #telemetry-card .gear-ladder { margin: 1px 0; gap: 2px; }
+body.is-touch-ui #telemetry-card .gl-cell { height: 15px; font-size: 9.5px; }
+body.is-touch-ui #telemetry-card .rpm-strip-wrap { margin: 1px 0 0; }
+body.is-touch-ui #telemetry-card .rpm-num { font-size: 9px; }
 
 body.is-touch-ui #timing-tower {
-  width: 192px;
-  top: 8px;
-  left: 8px;
-  padding: 5px 6px;
-  max-height: 36vh;
+  width: 142px;
+  top: 6px;
+  left: max(6px, env(safe-area-inset-left, 6px));
+  padding: 4px 6px;
+  max-height: 108px;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: none;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: width 0.20s cubic-bezier(0.2, 0.9, 0.25, 1), max-height 0.22s cubic-bezier(0.2, 0.9, 0.25, 1), box-shadow 0.18s ease;
 }
 body.is-touch-ui #timing-tower::-webkit-scrollbar { display: none; }
+body.is-touch-ui #timing-tower .tower-header {
+  padding: 0 2px 3px;
+  margin-bottom: 3px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+body.is-touch-ui #timing-tower .tower-header span:last-child { display: none; }
+body.is-touch-ui #timing-tower .tower-header::after {
+  content: "⤢";
+  font-size: 10.5px;
+  color: #38BDF8;
+  opacity: 0.85;
+  margin-left: 4px;
+}
+body.is-touch-ui #timing-tower .tower-row {
+  grid-template-columns: 20px 4px 1fr auto;
+  gap: 4px;
+  padding: 2px 3px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+body.is-touch-ui #timing-tower .driver-cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.is-touch-ui #timing-tower .tire-pill,
+body.is-touch-ui #timing-tower .hp-pill,
+body.is-touch-ui #timing-tower .skill-badge,
 body.is-touch-ui #timing-tower .tower-team-callout { display: none !important; }
-body.is-touch-ui #director-bar.is-clean-bar {
-  bottom: 8px;
-  padding: 4px 8px;
+
+/* Tap-to-Expand Mobile Leaderboard (race keeps running live; tap outside to collapse!) */
+body.is-touch-ui #timing-tower.is-expanded {
+  width: min(306px, 72vw);
+  max-height: min(300px, 76dvh);
+  padding: 7px 9px;
+  z-index: 56;
+  border-color: rgba(56, 189, 248, 0.72);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+body.is-touch-ui #timing-tower.is-expanded .tower-header::after {
+  content: "✕ 点外侧收起";
+  font-size: 9.5px;
+  color: #94A3B8;
+}
+body.is-touch-ui #timing-tower.is-expanded .tower-row {
+  grid-template-columns: 24px 5px 1fr auto auto auto;
   gap: 5px;
+  padding: 3.5px 5px;
+  font-size: 11.5px;
+}
+body.is-touch-ui #timing-tower.is-expanded .tire-pill,
+body.is-touch-ui #timing-tower.is-expanded .hp-pill,
+body.is-touch-ui #timing-tower.is-expanded .skill-badge {
+  display: inline-flex !important;
+}
+
+body.is-touch-ui #director-bar.is-clean-bar {
+  bottom: max(6px, env(safe-area-inset-bottom, 6px));
+  padding: 3px 7px;
+  gap: 4px;
+  border-radius: 10px;
 }
 body.is-touch-ui #director-bar.is-clean-bar .ctrl-btn {
-  padding: 5px 8px;
-  font-size: 11px;
+  padding: 4px 7px;
+  font-size: 10.5px;
+}
+/* Hide bottom director bar while human is actively driving with touch gamepad so ZERO overlap! */
+body.is-touch-ui.is-touch-driving #director-bar {
+  display: none !important;
 }
 body.is-touch-ui #top-nav-pill {
-  top: 8px;
+  top: 6px;
   bottom: auto;
   left: auto;
-  right: 8px;
-  padding: 3px 6px;
+  right: max(6px, env(safe-area-inset-right, 6px));
+  padding: 2px 5px;
   gap: 4px;
+  border-radius: 9px;
 }
 body.is-touch-ui #top-nav-pill .audio-pill-btn {
-  padding: 2px 7px;
-  font-size: 10.5px;
+  padding: 2px 6px;
+  font-size: 10px;
 }
 body.is-touch-ui #radio-stack {
   display: none;
 }
 body.is-touch-ui #pit-right-drawer {
-  bottom: 10px;
-  right: 10px;
-  width: min(312px, 86vw);
-  max-height: calc(100vh - 20px);
+  bottom: 8px;
+  right: 8px;
+  width: min(300px, 84vw);
+  max-height: calc(100dvh - 16px);
 }
-@media (max-height: 460px) {
-  .tc-joystick-base { width: 120px; height: 120px; }
-  .tc-joystick-knob { width: 52px; height: 52px; }
-  .tc-steer-btn { width: 66px; height: 66px; font-size: 24px; }
-  .tc-act-btn { min-width: 50px; height: 42px; font-size: 11px; padding: 0 9px; }
-  .tc-pedal.is-brake { width: 66px; height: 64px; font-size: 12px; }
-  .tc-pedal.is-gas { width: 80px; height: 90px; font-size: 14px; }
-  .tc-left-zone { bottom: 12px; gap: 6px; }
-  .tc-right-zone { bottom: 12px; gap: 6px; }
+@media (max-height: 480px) {
+  .tc-left-zone {
+    left: max(10px, env(safe-area-inset-left, 10px));
+    bottom: max(8px, env(safe-area-inset-bottom, 8px));
+    gap: 5px;
+  }
+  .tc-right-zone {
+    right: max(10px, env(safe-area-inset-right, 10px));
+    bottom: max(8px, env(safe-area-inset-bottom, 8px));
+    gap: 5px;
+  }
+  .tc-mini-pill { padding: 4px 9px; font-size: 10px; }
+  .tc-joystick-base { width: 112px; height: 112px; }
+  .tc-joystick-knob { width: 46px; height: 46px; }
+  .tc-steer-btn { width: 58px; height: 58px; font-size: 21px; border-radius: 14px; }
+  .tc-gear-btn { padding: 3px 8px; font-size: 10px; border-radius: 8px; }
+  .tc-act-btn { min-width: 48px; height: 36px; font-size: 10px; padding: 0 7px; border-radius: 11px; }
+  .tc-act-btn small { font-size: 8.5px; }
+  .tc-pedal.is-brake { width: 58px; height: 54px; font-size: 11px; border-radius: 14px; }
+  .tc-pedal.is-gas { width: 70px; height: 74px; font-size: 12.5px; border-radius: 15px; }
+  .tc-pedal small { font-size: 8.5px; }
+  body.is-touch-ui #telemetry-card .gear-ladder { display: none; }
+}
+@media (max-height: 360px) {
+  .tc-joystick-base { width: 98px; height: 98px; }
+  .tc-joystick-knob { width: 40px; height: 40px; }
+  .tc-act-btn { height: 32px; min-width: 44px; font-size: 9.5px; }
+  .tc-pedal.is-brake { width: 52px; height: 46px; }
+  .tc-pedal.is-gas { width: 62px; height: 64px; }
+  body.is-touch-ui #timing-tower { max-height: 84px; }
 }
 @media (max-height: 540px) {
   #results-modal { padding: 12px 14px; gap: 8px; }

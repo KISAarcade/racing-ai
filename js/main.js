@@ -469,6 +469,7 @@
       <span class="tower-team-callout"></span>
     `;
     row.addEventListener('click', () => {
+      if (performance.now() - (window.__kisaTowerJustExpandedAt || 0) < 280) return;
       const cid = Number(row.dataset.carId);
       if (Number.isNaN(cid)) return;
       if (lockedHumanCarId != null) {
@@ -750,6 +751,53 @@
     syncModeButtons();
   }
 
+  // ---- Tap-to-Expand Leaderboard & Minimap (Game stays LIVE without pausing; tap outside to collapse!) ----
+  const elTouchTower = document.getElementById('timing-tower');
+  window.__kisaMinimapExpanded = false;
+
+  if (elTouchTower) {
+    elTouchTower.addEventListener('pointerdown', e => {
+      if (!document.body.classList.contains('is-touch-ui')) return;
+      if (!elTouchTower.classList.contains('is-expanded')) {
+        // First tap on compact leaderboard -> smoothly expand without pausing race!
+        elTouchTower.classList.add('is-expanded');
+        window.__kisaTowerJustExpandedAt = performance.now();
+        window.__kisaMinimapExpanded = false;
+        e.stopPropagation();
+      } else if (e.target.closest('.tower-header')) {
+        // Tapping header while expanded collapses it immediately
+        elTouchTower.classList.remove('is-expanded');
+        e.stopPropagation();
+      }
+    }, true);
+  }
+
+  document.addEventListener('pointerdown', e => {
+    // Never hijack multi-touch driving pedals / joystick!
+    if (e.target && e.target.closest && e.target.closest('#touch-controls-layer')) return;
+
+    const inTower = !!(elTouchTower && elTouchTower.contains(e.target));
+    const mr = window.__kisaMinimapRect;
+    const inMinimap = !!(mr &&
+      e.clientX >= mr.x && e.clientX <= mr.x + mr.w &&
+      e.clientY >= mr.y && e.clientY <= mr.y + mr.h &&
+      !(e.target && e.target.closest && e.target.closest('#top-nav-pill, #pit-right-drawer, .modal-backdrop.open')));
+
+    if (inMinimap) {
+      window.__kisaMinimapExpanded = !window.__kisaMinimapExpanded;
+      if (window.__kisaMinimapExpanded && elTouchTower) elTouchTower.classList.remove('is-expanded');
+      return;
+    }
+
+    // Tap anywhere else on screen -> auto-collapse expanded leaderboard & expanded minimap!
+    if (!inTower && elTouchTower && elTouchTower.classList.contains('is-expanded')) {
+      elTouchTower.classList.remove('is-expanded');
+    }
+    if (window.__kisaMinimapExpanded) {
+      window.__kisaMinimapExpanded = false;
+    }
+  });
+
   // ---- Multi-Touch Mobile Motorsport Gamepad Wiring (independent pointerIds -> zero finger conflict!) ----
   document.getElementById('btn-rotate-dismiss')?.addEventListener('click', () => {
     document.body.classList.add('rotate-dismissed');
@@ -796,29 +844,47 @@
     el.addEventListener('lostpointercapture', () => release());
   }
 
-  // Analog Left-Thumb Steering Joystick
+  // True Linear Proportional Left-Thumb Steering Joystick (horizontal axis decoupled from diagonal thumb drift -> ZERO understeer!)
   if (elTcJoyBase && elTcJoyKnob) {
     let joyPtr = null;
-    const maxR = 46;
+    let wasFullLock = false;
     const updateJoy = (clientX, clientY) => {
       const rect = elTcJoyBase.getBoundingClientRect();
       const cx = rect.left + rect.width * 0.5;
       const cy = rect.top + rect.height * 0.5;
-      let dx = clientX - cx;
-      let dy = clientY - cy;
-      const dist = Math.hypot(dx, dy);
-      if (dist > maxR) {
-        dx = (dx / dist) * maxR;
-        dy = (dy / dist) * maxR;
-      }
-      elTcJoyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${(dy * 0.35).toFixed(1)}px)`;
-      const normX = Math.max(-1, Math.min(1, dx / maxR));
-      sim.state.playerInput.touchSteer = Math.abs(normX) < 0.08 ? 0 : normX;
+      const rawDx = clientX - cx;
+      const rawDy = clientY - cy;
+      // Full 100% steering lock reached at ~70% horizontal radius (35% of base width), unaffected by vertical thumb drift!
+      const effectiveR = Math.max(24, rect.width * 0.34);
+      const rawLinear = Math.max(-1, Math.min(1, rawDx / effectiveR));
+      const deadzone = 0.04;
+      const absL = Math.abs(rawLinear);
+      const linearSteer = absL <= deadzone
+        ? 0
+        : Math.sign(rawLinear) * ((absL - deadzone) / (1 - deadzone));
+
+      // Visual knob stays cleanly inside outer ring
+      const visualR = Math.max(22, rect.width * 0.38);
+      const vDist = Math.hypot(rawDx, rawDy);
+      const vx = vDist > visualR ? (rawDx / vDist) * visualR : rawDx;
+      const vy = vDist > visualR ? (rawDy / vDist) * visualR : rawDy;
+      elTcJoyKnob.style.transform = `translate(${vx.toFixed(1)}px, ${(vy * 0.28).toFixed(1)}px)`;
+
+      const absOut = Math.abs(linearSteer);
+      const isFull = absOut >= 0.92;
+      elTcJoyKnob.classList.toggle('steer-mid', absOut >= 0.40 && !isFull);
+      elTcJoyKnob.classList.toggle('steer-full', isFull);
+      if (isFull && !wasFullLock) window.KISABgm?.vibrate(8);
+      wasFullLock = isFull;
+
+      sim.state.playerInput.touchSteer = linearSteer;
     };
     const resetJoy = e => {
       if (joyPtr == null || (e && e.pointerId !== joyPtr)) return;
       joyPtr = null;
+      wasFullLock = false;
       elTcJoyKnob.style.transform = 'translate(0px, 0px)';
+      elTcJoyKnob.classList.remove('steer-mid', 'steer-full');
       sim.state.playerInput.touchSteer = null;
     };
     elTcJoyBase.addEventListener('pointerdown', e => {
@@ -3593,7 +3659,9 @@
     const activePlayerCar = !isTestArena ? sim.cars.find(c => c.isPlayerControlled && !c.hiddenInTest && !c.isSpectatorCar) : null;
     const anyDrivingPlayer = sim.cars.find(c => c.isPlayerControlled && !c.hiddenInTest && !c.isSpectatorCar);
     if (elTouchLayer) {
-      elTouchLayer.classList.toggle('is-driving', !!(useTouchUI && anyDrivingPlayer && !replayState.active));
+      const isDrivingTouch = !!(useTouchUI && anyDrivingPlayer && !replayState.active);
+      elTouchLayer.classList.toggle('is-driving', isDrivingTouch);
+      document.body.classList.toggle('is-touch-driving', isDrivingTouch);
       if (anyDrivingPlayer && useTouchUI) {
         const inPitLane = anyDrivingPlayer.playerPitPhase === 'in_lane';
         if (btnTcSkill) btnTcSkill.classList.toggle('is-pit-auto', inPitLane);

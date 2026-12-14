@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>AI 竞速之王 · KISA Racing</title>
-  <link rel="stylesheet" href="css/menu.css?v=137" />
+  <link rel="stylesheet" href="css/menu.css?v=146" />
 </head>
 <body>
   <!-- AAA Pre-Title Boot Splash & Real 3D Asset Preloader (shown on cold start) -->
@@ -21,12 +21,16 @@
 
       <div class="boot-loader-block">
         <div class="boot-ring-row">
-          <span class="boot-spinner" aria-hidden="true"></span>
+          <span class="boot-spinner" id="boot-spinner" aria-hidden="true"></span>
           <span class="boot-status" id="boot-status">正在初始化 WebGL2 3D 展厅渲染管线...</span>
           <span class="boot-pct" id="boot-pct">0%</span>
         </div>
         <div class="boot-bar-track">
           <div class="boot-bar-fill" id="boot-bar-fill" style="width:0%;"></div>
+        </div>
+        <div class="boot-error-actions hidden" id="boot-error-actions">
+          <button type="button" class="g-btn is-launch" id="btn-boot-retry">🔄 重新下载 3D 车模</button>
+          <button type="button" class="g-btn" id="btn-boot-skip">先跳过进入界面</button>
         </div>
       </div>
     </div>
@@ -201,6 +205,7 @@
             </div>
             <div class="stage-drag-hint" data-i18n="dragHint"></div>
           </div>
+          <div id="stage-load-pill" class="stage-load-pill hidden" role="status"></div>
           <div id="garage-validation-pill" class="validation-pill ok"></div>
         </div>
 
@@ -324,11 +329,12 @@
     <button type="button" class="g-btn" id="btn-rotate-dismiss">先竖屏浏览一下</button>
   </div>
 
-  <script src="js/transition.js?v=2"></script>
+  <script src="js/transition.js?v=3"></script>
   <script src="js/tutorial.js?v=1"></script>
   <script src="js/bgm.js?v=2"></script>
   <script src="js/season1.js?v=1"></script>
-  <script src="js/garage3d.js?v=2"></script>
-  <script src="js/menu.js?v=141"></script>
+  <script src="js/car_pack_loader.js?v=1"></script>
+  <script src="js/garage3d.js?v=3"></script>
+  <script src="js/menu.js?v=145"></script>
 </body>
 </html>

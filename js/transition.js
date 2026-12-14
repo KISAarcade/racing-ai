@@ -320,16 +320,14 @@
     waitingForReady = true;
     const startTs = Date.now();
     const minHoldMs = 420; // keep spinner smooth & readable without flashing
-    const maxHoldMs = 5500; // hard safety cap so it NEVER hangs!
+    const maxHoldMs = 28000; // generous cap for mobile networks while never hanging forever
 
     waitPollTimer = setInterval(() => {
       const carsOk = !!window.__kisaCustomCarsReady;
       const glbOk = !!window.__kisaGlbReady;
       const elapsed = Date.now() - startTs;
       if (carsOk && !glbOk) {
-        setLoadStatus('赛车模型就绪 · 正在装配 3D 场馆与看台...');
-      } else if (!carsOk && glbOk) {
-        setLoadStatus('场馆装配就绪 · 正在涂装 3D 参赛赛车...');
+        setLoadStatus('3D 赛车模型就绪 · 正在装配场馆与看台...');
       }
       if (carsOk && glbOk && elapsed >= minHoldMs) {
         finishLoad('赛场渲染就绪 · 准备发车！');

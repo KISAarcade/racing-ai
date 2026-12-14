@@ -310,21 +310,23 @@ window.KISARenderer3D = (function () {
   }
 
   // Restored V1 Pure F1 Track Texture (NO highway center dashed lines!)
-  function createTrackTexture(gl) {
+  function createTrackTexture(gl, isMobile) {
     const cv = document.createElement('canvas');
-    cv.width = 1024;
-    cv.height = 1024;
+    cv.width = isMobile ? 512 : 1024;
+    cv.height = isMobile ? 512 : 1024;
     const ctx = cv.getContext('2d');
+    if (isMobile) ctx.scale(0.5, 0.5);
 
     ctx.fillStyle = '#2B303A';
     ctx.fillRect(0, 0, 512, 1024);
 
-    for (let i = 0; i < 28000; i++) {
+    const tarmacGrains = isMobile ? 3200 : 28000;
+    for (let i = 0; i < tarmacGrains; i++) {
       const x = Math.random() * 512;
       const y = Math.random() * 1024;
       const v = 36 + Math.floor(Math.random() * 24);
       ctx.fillStyle = `rgb(${v},${v + 3},${v + 9})`;
-      ctx.fillRect(x, y, 2, 2);
+      ctx.fillRect(x, y, isMobile ? 3 : 2, isMobile ? 3 : 2);
     }
     const gradTarmac = ctx.createLinearGradient(60, 0, 452, 0);
     gradTarmac.addColorStop(0.0, 'rgba(255,255,255,0.03)');
@@ -348,7 +350,8 @@ window.KISARenderer3D = (function () {
     ctx.fillStyle = gradMud;
     ctx.fillRect(512, 0, 512, 1024);
 
-    for (let i = 0; i < 32000; i++) {
+    const mudGrains = isMobile ? 3600 : 32000;
+    for (let i = 0; i < mudGrains; i++) {
       const x = 512 + Math.random() * 512;
       const y = Math.random() * 1024;
       const dark = Math.random() < 0.55;
@@ -665,16 +668,26 @@ window.KISARenderer3D = (function () {
   }
 
   function createRenderer(canvas3d, hudCanvas2d, track, sim) {
-    const gl = canvas3d.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+    const isMobileDevice = (typeof window !== 'undefined') && (
+      /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent || '') ||
+      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+    );
+    const gl = canvas3d.getContext('webgl2', {
+      antialias: isMobileDevice,
+      alpha: false,
+      preserveDrawingBuffer: !isMobileDevice,
+      powerPreference: 'high-performance'
+    });
     if (!gl) throw new Error('WebGL2 not available');
     const ctx2d = hudCanvas2d.getContext('2d');
 
     const extFloat = gl.getExtension('EXT_color_buffer_float');
     const extFloatLin = gl.getExtension('OES_texture_float_linear');
-    const useHdr = !!(extFloat && extFloatLin);
+    // Disable RGBA16F HDR MSAA on mobile GPUs (prevents Mali/Adreno FRAMEBUFFER_INCOMPLETE black screens!)
+    let useHdr = !isMobileDevice && !!(extFloat && extFloatLin);
     const extAniso = gl.getExtension('EXT_texture_filter_anisotropic');
 
-    const trackTex = createTrackTexture(gl);
+    const trackTex = createTrackTexture(gl, isMobileDevice);
     const signTex = createSignageAtlasTexture(gl, sim.teams, sim.cars);
     let carLiveryTex = createCarLiveryAtlasTexture(gl, sim.teams, sim.cars);
     const solidWhiteTex = (() => {
@@ -1200,11 +1213,16 @@ window.KISARenderer3D = (function () {
       gl.bindVertexArray(null);
     }
 
-    // Graphics quality setting ('low' reduces shadow res, DPR, MSAA for smooth framerate on laptops)
+    // Graphics quality setting ('low' or mobile auto-reduces shadow res, DPR, MSAA for smooth framerate & zero black screens!)
     const isLowGfx = (() => {
-      try { return localStorage.getItem('kisa_gfx') === 'low'; } catch (_) { return false; }
+      try {
+        const pref = localStorage.getItem('kisa_gfx');
+        if (pref === 'low') return true;
+        if (pref === 'high') return isMobileDevice; // Mobile GPUs always stay safe-capped
+        return isMobileDevice;
+      } catch (_) { return isMobileDevice; }
     })();
-    const SHADOW_RES = isLowGfx ? 1024 : 2048;
+    const SHADOW_RES = isMobileDevice ? 512 : (isLowGfx ? 1024 : 2048);
     const shadowFbo = gl.createFramebuffer();
     const shadowDepthTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, shadowDepthTex);
@@ -1217,39 +1235,27 @@ window.KISARenderer3D = (function () {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowDepthTex, 0);
     gl.drawBuffers([gl.NONE]);
     gl.readBuffer(gl.NONE);
+    const shadowOk = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-    let fbWidth = 0, fbHeight = 0, fbSamples = 0;
+    let fbWidth = 0, fbHeight = 0, fbSamples = -1;
     let msaaFbo = null, msaaColorRb = null, msaaDepthRb = null;
-    let resolveFbo = null, resolveTex = null;
+    let resolveFbo = null, resolveTex = null, resolveDepthRb = null;
+    let directBackbuffer = false;
 
-    function ensureFramebuffers(w, h, targetSamples = 4) {
-      const samples = Math.min(targetSamples, gl.getParameter(gl.MAX_SAMPLES));
-      if (w === fbWidth && h === fbHeight && samples === fbSamples && msaaFbo) return;
-      fbWidth = w;
-      fbHeight = h;
-      fbSamples = samples;
-      if (msaaFbo) {
-        gl.deleteFramebuffer(msaaFbo);
-        gl.deleteRenderbuffer(msaaColorRb);
-        gl.deleteRenderbuffer(msaaDepthRb);
-        gl.deleteFramebuffer(resolveFbo);
-        gl.deleteTexture(resolveTex);
-      }
-      const internalFmt = useHdr ? gl.RGBA16F : gl.RGBA8;
-      const texType = useHdr ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
+    function destroySceneFbos() {
+      if (msaaFbo) { gl.deleteFramebuffer(msaaFbo); msaaFbo = null; }
+      if (msaaColorRb) { gl.deleteRenderbuffer(msaaColorRb); msaaColorRb = null; }
+      if (msaaDepthRb) { gl.deleteRenderbuffer(msaaDepthRb); msaaDepthRb = null; }
+      if (resolveFbo) { gl.deleteFramebuffer(resolveFbo); resolveFbo = null; }
+      if (resolveTex) { gl.deleteTexture(resolveTex); resolveTex = null; }
+      if (resolveDepthRb) { gl.deleteRenderbuffer(resolveDepthRb); resolveDepthRb = null; }
+    }
 
-      msaaFbo = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, msaaFbo);
-      msaaColorRb = gl.createRenderbuffer();
-      gl.bindRenderbuffer(gl.RENDERBUFFER, msaaColorRb);
-      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, internalFmt, w, h);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, msaaColorRb);
-
-      msaaDepthRb = gl.createRenderbuffer();
-      gl.bindRenderbuffer(gl.RENDERBUFFER, msaaDepthRb);
-      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, w, h);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, msaaDepthRb);
+    function tryBuildSceneFbos(w, h, samples, hdrFlag) {
+      destroySceneFbos();
+      const internalFmt = hdrFlag ? gl.RGBA16F : gl.RGBA8;
+      const texType = hdrFlag ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
 
       resolveFbo = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, resolveFbo);
@@ -1261,7 +1267,58 @@ window.KISARenderer3D = (function () {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, resolveTex, 0);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+      if (samples > 0) {
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          return false;
+        }
+        msaaFbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, msaaFbo);
+        msaaColorRb = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, msaaColorRb);
+        gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, internalFmt, w, h);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, msaaColorRb);
+
+        msaaDepthRb = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, msaaDepthRb);
+        gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, w, h);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, msaaDepthRb);
+        const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        return ok;
+      } else {
+        // Single-sampled direct-to-texture FBO (2x faster & ultra-reliable on mobile tile GPUs!)
+        resolveDepthRb = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, resolveDepthRb);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, resolveDepthRb);
+        const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        return ok;
+      }
+    }
+
+    function ensureFramebuffers(w, h, targetSamples = 4) {
+      const maxS = gl.getParameter(gl.MAX_SAMPLES) || 0;
+      const desiredSamples = targetSamples > 0 ? Math.min(targetSamples, maxS) : 0;
+      if (w === fbWidth && h === fbHeight && desiredSamples === fbSamples && (directBackbuffer || resolveFbo)) return;
+      fbWidth = w;
+      fbHeight = h;
+      fbSamples = desiredSamples;
+      directBackbuffer = false;
+
+      // 1) Try requested mode (MSAA or single-sampled)
+      if (tryBuildSceneFbos(w, h, desiredSamples, useHdr)) return;
+      // 2) Fallback: disable HDR & MSAA -> rock-solid RGBA8 single-sampled FBO
+      console.warn('[KISA Renderer3D] Primary FBO incomplete, falling back to RGBA8 single-sampled FBO');
+      useHdr = false;
+      fbSamples = 0;
+      if (tryBuildSceneFbos(w, h, 0, false)) return;
+      // 3) Ultimate safety net: render directly to default screen backbuffer (NEVER black screen!)
+      console.warn('[KISA Renderer3D] Offscreen FBO unsupported, rendering directly to backbuffer');
+      destroySceneFbos();
+      directBackbuffer = true;
     }
 
     // =========================================================================
@@ -2860,10 +2917,20 @@ window.KISARenderer3D = (function () {
       return buildCarDecalVaoFromRect(buf, decalInfos, u0, v0, u1, v1);
     }
 
-    Promise.all([
-      fetch('assets/cars_processed/kisa_cars_v1.json?v=60').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
-      fetch('assets/cars_processed/kisa_cars_v1.bin?v=60').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-    ]).then(([manifest, binBuf]) => {
+    const carPackPromise = (window.KISACarPackLoader && typeof window.KISACarPackLoader.loadCarPack === 'function')
+      ? window.KISACarPackLoader.loadCarPack({
+          onProgress(info) {
+            if (info && info.message && !window.__kisaCustomCarsReady && window.KISATransition && typeof window.KISATransition.setLoadStatus === 'function') {
+              window.KISATransition.setLoadStatus(info.message);
+            }
+          }
+        })
+      : Promise.all([
+          fetch('assets/cars_processed/kisa_cars_v1.json?v=61').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+          fetch('assets/cars_processed/kisa_cars_v1.bin?v=61').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        ]).then(([manifest, binBuf]) => ({ manifest, binBuf }));
+
+    carPackPromise.then(({ manifest, binBuf }) => {
       customTeamCars = manifest.cars.map(entry => ({
         team: entry.team,
         glossy: uploadPackedUvMesh(binBuf, entry.glossy),
@@ -3960,32 +4027,59 @@ window.KISARenderer3D = (function () {
       }
 
       const isExportHiRes = cssWidth >= 1700;
-      const mapW = isExportHiRes ? 440 : 344;
-      const mapH = isExportHiRes ? 300 : 236;
-      const mapScale = isExportHiRes ? 1.48 : 1.15;
-      const mx = cssWidth - mapW - (isExportHiRes ? 24 : 18);
-      const my = isExportHiRes ? 20 : 16;
+      const isCompactMobile = !isExportHiRes && (cssWidth < 960 || cssHeight < 520 || document.body.classList.contains('is-touch-ui'));
+      const isMapExpanded = !isExportHiRes && !!window.__kisaMinimapExpanded;
+      const mapW = isExportHiRes
+        ? 440
+        : (isMapExpanded
+          ? Math.min(350, Math.round(cssWidth * 0.54))
+          : (isCompactMobile ? 128 : 344));
+      const mapH = isExportHiRes
+        ? 300
+        : (isMapExpanded
+          ? Math.min(238, Math.round(cssHeight * 0.64))
+          : (isCompactMobile ? 82 : 236));
+      const mapScale = isExportHiRes ? 1.48 : (isMapExpanded ? 0.95 : (isCompactMobile ? 0.48 : 1.15));
+      const mx = cssWidth - mapW - (isExportHiRes ? 24 : (isCompactMobile ? 8 : 18));
+      const my = isExportHiRes ? 20 : (isCompactMobile ? 36 : 16);
+      window.__kisaMinimapRect = { x: mx, y: my, w: mapW, h: mapH };
+
       ctx2d.save();
-      ctx2d.fillStyle = 'rgba(13, 20, 33, 0.84)';
-      ctx2d.strokeStyle = 'rgba(148, 197, 255, 0.34)';
-      ctx2d.lineWidth = isExportHiRes ? 2.0 : 1.4;
+      ctx2d.fillStyle = isMapExpanded ? 'rgba(9, 14, 26, 0.92)' : (isCompactMobile ? 'rgba(10, 16, 28, 0.72)' : 'rgba(13, 20, 33, 0.84)');
+      ctx2d.strokeStyle = isMapExpanded ? 'rgba(56, 189, 248, 0.78)' : 'rgba(148, 197, 255, 0.34)';
+      ctx2d.lineWidth = isExportHiRes ? 2.0 : (isMapExpanded ? 1.8 : (isCompactMobile ? 1.0 : 1.4));
       ctx2d.beginPath();
-      ctx2d.roundRect(mx, my, mapW, mapH, isExportHiRes ? 16 : 14);
+      ctx2d.roundRect(mx, my, mapW, mapH, isExportHiRes ? 16 : (isMapExpanded ? 13 : (isCompactMobile ? 9 : 14)));
       ctx2d.fill();
       ctx2d.stroke();
 
-      ctx2d.fillStyle = 'rgba(241, 245, 249, 0.95)';
-      ctx2d.font = `800 ${isExportHiRes ? 20 : 14.5}px "Microsoft YaHei", sans-serif`;
-      ctx2d.fillText(track.isTestTrack ? '🧪 测试赛道 720m 三关+双靶' : '赛道全图 · S1/S2/S3', mx + (isExportHiRes ? 20 : 14), my + (isExportHiRes ? 30 : 23));
+      if (!isCompactMobile || isMapExpanded) {
+        ctx2d.fillStyle = 'rgba(241, 245, 249, 0.95)';
+        ctx2d.font = `800 ${isExportHiRes ? 20 : (isMapExpanded ? 12.5 : 14.5)}px "Microsoft YaHei", sans-serif`;
+        ctx2d.fillText(
+          track.isTestTrack ? '🧪 测试赛道 720m 三关+双靶' : (isMapExpanded ? '赛道全图 · 点外侧收起' : '赛道全图 · S1/S2/S3'),
+          mx + (isExportHiRes ? 20 : 12),
+          my + (isExportHiRes ? 30 : (isMapExpanded ? 20 : 23))
+        );
+      } else {
+        // Subtle corner expand glyph on compact mobile minimap
+        ctx2d.fillStyle = 'rgba(56, 189, 248, 0.82)';
+        ctx2d.font = '800 10px "Segoe UI", sans-serif';
+        ctx2d.fillText('⤢', mx + mapW - 14, my + 12);
+      }
 
+      const showMapHeader = !isCompactMobile || isMapExpanded;
+      const padX = isExportHiRes ? 32 : (showMapHeader ? 20 : 10);
+      const padTop = isExportHiRes ? 56 : (showMapHeader ? 34 : 10);
+      const padYTotal = isExportHiRes ? 78 : (showMapHeader ? 46 : 20);
       const toMapX = x => track.isTestTrack
-        ? mx + (isExportHiRes ? 32 : 24) + ((x + 410) / 765) * (mapW - (isExportHiRes ? 64 : 48))
-        : mx + (isExportHiRes ? 32 : 24) + ((x + 415) / 780) * (mapW - (isExportHiRes ? 64 : 48));
+        ? mx + padX + ((x + 410) / 765) * (mapW - padX * 2)
+        : mx + padX + ((x + 415) / 780) * (mapW - padX * 2);
       const toMapY = z => track.isTestTrack
-        ? my + (isExportHiRes ? 64 : 48) + ((z + 95) / 165) * (mapH - (isExportHiRes ? 92 : 66))
-        : my + (isExportHiRes ? 56 : 42) + ((z + 245) / 555) * (mapH - (isExportHiRes ? 78 : 56));
+        ? my + (showMapHeader ? (isExportHiRes ? 64 : 40) : 14) + ((z + 95) / 165) * (mapH - (showMapHeader ? (isExportHiRes ? 92 : 54) : 24))
+        : my + padTop + ((z + 245) / 555) * (mapH - padYTotal);
 
-      ctx2d.lineWidth = isExportHiRes ? 8.2 : 6.0;
+      ctx2d.lineWidth = isExportHiRes ? 8.2 : (isMapExpanded ? 5.0 : (isCompactMobile ? 3.2 : 6.0));
       ctx2d.lineCap = 'round';
       const sectorCols = ['#94A3B8', '#CBD5E1', '#D97706'];
       for (let sec = 1; sec <= 3; sec++) {
@@ -4072,7 +4166,7 @@ window.KISARenderer3D = (function () {
 
     function render(camState, pixelMode, focusCarId, exportRes) {
       const isExp = !!exportRes;
-      const dpr = isExp ? 1 : (isLowGfx ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      const dpr = isExp ? 1 : (isMobileDevice ? Math.min(window.devicePixelRatio || 1, 1.0) : (isLowGfx ? 1 : Math.min(window.devicePixelRatio || 1, 2)));
       const cssW = isExp ? exportRes.w : (canvas3d.clientWidth || window.innerWidth);
       const cssH = isExp ? exportRes.h : (canvas3d.clientHeight || window.innerHeight);
       const w = Math.max(2, Math.floor(cssW * dpr));
@@ -4082,7 +4176,7 @@ window.KISARenderer3D = (function () {
         canvas3d.width = w;
         canvas3d.height = h;
       }
-      ensureFramebuffers(w, h, isExp ? 2 : (isLowGfx ? 2 : 4));
+      ensureFramebuffers(w, h, isExp ? 2 : (isMobileDevice ? 0 : (isLowGfx ? 2 : 4)));
 
       // PASS 1: Forward-Biased 4096x4096 Shadow Frustum (expands to cover full circuit during 90° Overview Cam!)
       const shadowSpan = camState.isOverview ? 450.0 : (camState.isCloseUp ? 92.0 : 128.0);
@@ -4106,17 +4200,19 @@ window.KISARenderer3D = (function () {
       const lightProj = M4.ortho(-shadowSpan, shadowSpan, -shadowSpan, shadowSpan, 10, camState.isOverview ? 950 : 340);
       const lightVP = M4.multiply(lightProj, lightView);
 
-      gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
-      gl.viewport(0, 0, SHADOW_RES, SHADOW_RES);
-      gl.enable(gl.DEPTH_TEST);
-      gl.disable(gl.CULL_FACE);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
+      if (shadowOk) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+        gl.viewport(0, 0, SHADOW_RES, SHADOW_RES);
+        gl.enable(gl.DEPTH_TEST);
+        gl.disable(gl.CULL_FACE);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
 
-      gl.useProgram(shadowProg);
-      gl.uniformMatrix4fv(uShadow.uLightVP, false, lightVP);
-      drawMesh(staticWorld.props, identityMat, uShadow);
-      drawMesh(staticWorld.glossyProps, identityMat, uShadow);
-      renderDynamicActors(uShadow, true);
+        gl.useProgram(shadowProg);
+        gl.uniformMatrix4fv(uShadow.uLightVP, false, lightVP);
+        drawMesh(staticWorld.props, identityMat, uShadow);
+        drawMesh(staticWorld.glossyProps, identityMat, uShadow);
+        renderDynamicActors(uShadow, true);
+      }
 
       // PASS 2: Main 4x MSAA Stylized Scene Pass
       // Near plane can be pulled in for on-board cameras that sit right on the car body
@@ -4135,7 +4231,7 @@ window.KISARenderer3D = (function () {
         0, 1
       );
 
-      gl.bindFramebuffer(gl.FRAMEBUFFER, msaaFbo);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, directBackbuffer ? null : (msaaFbo || resolveFbo));
       gl.viewport(0, 0, w, h);
       gl.clearColor(0.28 - 0.20 * rainShaderAmt, 0.52 - 0.41 * rainShaderAmt, 0.86 - 0.68 * rainShaderAmt, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -4308,22 +4404,26 @@ window.KISARenderer3D = (function () {
         gl.disable(gl.BLEND);
       }
 
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msaaFbo);
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, resolveFbo);
-      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      if (!directBackbuffer) {
+        if (msaaFbo) {
+          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msaaFbo);
+          gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, resolveFbo);
+          gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        }
 
-      // PASS 3: ACES Filmic + Soft Bloom + Tilt-Shift + Optional 2.5D Pixel Mode
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, w, h);
-      gl.disable(gl.DEPTH_TEST);
-      gl.useProgram(postProg);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, resolveTex);
-      gl.uniform1i(uPost.uSceneTex, 0);
-      gl.uniform2f(uPost.uResolution, w, h);
-      gl.uniform1f(uPost.uTiltShift, 0.0);
-      gl.uniform1i(uPost.uPixelMode, pixelMode ? 1 : 0);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+        // PASS 3: ACES Filmic + Soft Bloom + Tilt-Shift + Optional 2.5D Pixel Mode
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, w, h);
+        gl.disable(gl.DEPTH_TEST);
+        gl.useProgram(postProg);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, resolveTex);
+        gl.uniform1i(uPost.uSceneTex, 0);
+        gl.uniform2f(uPost.uResolution, w, h);
+        gl.uniform1f(uPost.uTiltShift, 0.0);
+        gl.uniform1i(uPost.uPixelMode, pixelMode ? 1 : 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
 
       const hudW = exportRes ? 1920 : cssW;
       const hudH = exportRes ? 1080 : cssH;

@@ -2664,8 +2664,10 @@ function drive(obs) {
         if (car.isPlayerControlled && !car.finished && state.racePhase !== 'red_flag') {
           const inp = state.playerInput;
           const steerSens = clamp(Number(state.steerSensitivity) || 1.0, 0.5, 1.6);
-          if (typeof inp.touchSteer === 'number') {
-            car.playerSteerAxis += (clamp(inp.touchSteer * steerSens, -1, 1) - car.playerSteerAxis) * Math.min(1, dt * 18.0);
+          const isAnalogTouch = typeof inp.touchSteer === 'number';
+          if (isAnalogTouch) {
+            // Pure linear 1:1 proportional analog steering (snappy tracking, zero dead-band lag!)
+            car.playerSteerAxis += (clamp(inp.touchSteer * steerSens, -1, 1) - car.playerSteerAxis) * Math.min(1, dt * 28.0);
           } else if (typeof inp.mouseSteer === 'number') {
             car.playerSteerAxis += (clamp(inp.mouseSteer * steerSens, -1, 1) - car.playerSteerAxis) * Math.min(1, dt * 16.0);
           } else {
@@ -2681,8 +2683,14 @@ function drive(obs) {
               if (Math.abs(car.playerSteerAxis) < 0.005) car.playerSteerAxis = 0;
             }
           }
-          const lowExp = 1.05 + 0.35 * (1.0 - clamp(Math.abs(car.forwardSpeed || 0) / 14.0, 0, 1));
-          let shapedSteer = clamp(Math.sign(car.playerSteerAxis) * Math.pow(Math.abs(car.playerSteerAxis), lowExp) * (0.76 + 0.24 * steerSens), -1, 1);
+          let shapedSteer;
+          if (isAnalogTouch) {
+            // True linear proportional output for touch joystick (full authority, zero artificial understeer!)
+            shapedSteer = clamp(car.playerSteerAxis * (0.94 + 0.16 * steerSens), -1, 1);
+          } else {
+            const lowExp = 1.05 + 0.35 * (1.0 - clamp(Math.abs(car.forwardSpeed || 0) / 14.0, 0, 1));
+            shapedSteer = clamp(Math.sign(car.playerSteerAxis) * Math.pow(Math.abs(car.playerSteerAxis), lowExp) * (0.76 + 0.24 * steerSens), -1, 1);
+          }
           // Gentle stability assist ONLY when releasing steering (never fights the player's active turn!)
           if (!inp.drift && Math.abs(car.playerSteerAxis) < 0.12 && Math.abs(car.slipAngle) > 0.08) {
             shapedSteer = clamp(shapedSteer - car.slipAngle * 0.22, -1, 1);
@@ -3027,11 +3035,11 @@ function drive(obs) {
         // Speed-Sensitive Steering Lock Attenuation:
         // Calm & controlled at low speed (<16 m/s), keeping the exact crisp medium/high-speed feel untouched!
         const pLowBlend = clamp(Math.abs(vFwd) / 16.0, 0, 1);
-        const baseMaxSteer = (car.isPlayerControlled ? (0.37 + 0.25 * pLowBlend) : 0.54) + car.stats.handling * 0.035;
-        const speedSteerScale = 1.0 / (1.0 + Math.max(0, Math.abs(vFwd) - 16.0) * (car.isPlayerControlled ? 0.025 : 0.034));
-        const maxSteer = baseMaxSteer * speedSteerScale * (ctrl.drift ? (car.isPlayerControlled ? 1.28 : 1.18) : 1.0);
+        const baseMaxSteer = (car.isPlayerControlled ? (0.40 + 0.26 * pLowBlend) : 0.54) + car.stats.handling * 0.035;
+        const speedSteerScale = 1.0 / (1.0 + Math.max(0, Math.abs(vFwd) - 16.0) * (car.isPlayerControlled ? 0.020 : 0.034));
+        const maxSteer = baseMaxSteer * speedSteerScale * (ctrl.drift ? (car.isPlayerControlled ? 1.30 : 1.18) : 1.0);
         const targetSteer = ctrl.steer * maxSteer;
-        const steerServo = car.isPlayerControlled ? (10.0 + 8.0 * pLowBlend) : 13.5;
+        const steerServo = car.isPlayerControlled ? (13.0 + 9.0 * pLowBlend) : 13.5;
         car.steerAngle += (targetSteer - car.steerAngle) * Math.min(1, dt * steerServo);
 
         // Longitudinal force + 6-Speed (+R) Transmission Physics (calibrated to true aero-drag equilibrium!)

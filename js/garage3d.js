@@ -189,8 +189,14 @@ window.KISAGarage3D = (function () {
     opts = opts || {};
     const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, powerPreference: 'high-performance' });
     if (!gl) {
+      setTimeout(() => {
+        if (typeof opts.onError === 'function') opts.onError('浏览器暂不支持 WebGL2');
+      }, 60);
       return {
         ready: false,
+        isReady: () => false,
+        retryLoad: () => {},
+        bindDragElement: () => {},
         setCar: () => {},
         setMode: () => {},
         destroy: () => {}
@@ -250,12 +256,12 @@ window.KISAGarage3D = (function () {
         vec3 H2 = normalize(L2 + V);
         float rough = clamp(uRough, 0.04, 0.98);
         float shininess = mix(140.0, 14.0, rough);
-        float spec1 = pow(max(dot(N, H1), 0.0), shininess) * mix(1.45, 0.12, rough);
-        float spec2 = pow(max(dot(N, H2), 0.0), shininess * 0.55) * mix(0.75, 0.06, rough);
+        float spec1 = pow(max(dot(N, H1), 0.0001), shininess) * mix(1.45, 0.12, rough);
+        float spec2 = pow(max(dot(N, H2), 0.0001), shininess * 0.55) * mix(0.75, 0.06, rough);
         // Clearcoat overhead strip reflection across car roof & hood
         vec3 R = reflect(-V, N);
         float softbox = smoothstep(0.68, 0.96, R.y) * smoothstep(0.45, 0.0, abs(R.z)) * mix(0.62, 0.02, rough);
-        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.2) * mix(0.68, 0.04, rough);
+        float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 4.2) * mix(0.68, 0.04, rough);
 
         // Linearize base color so paint stays rich & saturated and matte tires stay true dark rubber
         vec3 linBase = pow(max(base, 0.0001), vec3(1.55));
@@ -362,6 +368,7 @@ window.KISAGarage3D = (function () {
 
     const carsByKey = {};
     let loaded = false;
+    let loadingInFlight = false;
     let activeModel = 'claude';
     let activePrimary = '#F27D42';
     let activeAccent = '#FFB347';
@@ -376,29 +383,48 @@ window.KISAGarage3D = (function () {
     let rafId = 0;
     let destroyed = false;
 
-    Promise.all([
-      fetch('assets/cars_processed/kisa_cars_v1.json?v=60').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
-      fetch('assets/cars_processed/kisa_cars_v1.bin?v=60').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-    ]).then(([manifest, binBuf]) => {
-      if (destroyed) return;
-      manifest.cars.forEach(entry => {
-        carsByKey[entry.team] = {
-          team: entry.team,
-          glossy: uploadMesh(binBuf, entry.glossy),
-          matte: uploadMesh(binBuf, entry.matte),
-          lightFront: uploadMesh(binBuf, entry.lightFront),
-          lightRear: uploadMesh(binBuf, entry.lightRear),
-          wheels: (entry.wheels || []).map(w => ({
-            pivot: w.pivot,
-            mesh: uploadMesh(binBuf, w)
-          }))
-        };
+    function startLoadCarPack() {
+      if (loaded || loadingInFlight || destroyed) return;
+      loadingInFlight = true;
+      const loaderPromise = (window.KISACarPackLoader && typeof window.KISACarPackLoader.loadCarPack === 'function')
+        ? window.KISACarPackLoader.loadCarPack({
+            onProgress(info) {
+              if (!destroyed && typeof opts.onProgress === 'function') opts.onProgress(info);
+            }
+          })
+        : Promise.all([
+            fetch('assets/cars_processed/kisa_cars_v1.json?v=61').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+            fetch('assets/cars_processed/kisa_cars_v1.bin?v=61').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+          ]).then(([manifest, binBuf]) => ({ manifest, binBuf }));
+
+      loaderPromise.then(({ manifest, binBuf }) => {
+        loadingInFlight = false;
+        if (destroyed) return;
+        manifest.cars.forEach(entry => {
+          carsByKey[entry.team] = {
+            team: entry.team,
+            glossy: uploadMesh(binBuf, entry.glossy),
+            matte: uploadMesh(binBuf, entry.matte),
+            lightFront: uploadMesh(binBuf, entry.lightFront),
+            lightRear: uploadMesh(binBuf, entry.lightRear),
+            wheels: (entry.wheels || []).map(w => ({
+              pivot: w.pivot,
+              mesh: uploadMesh(binBuf, w)
+            }))
+          };
+        });
+        loaded = true;
+        if (typeof opts.onReady === 'function') opts.onReady();
+      }).catch(err => {
+        loadingInFlight = false;
+        console.warn('[KISA Garage3D] Could not load 3D car pack:', err);
+        if (!destroyed && typeof opts.onError === 'function') {
+          opts.onError(String(err && err.message || err || '网络异常'));
+        }
       });
-      loaded = true;
-      if (typeof opts.onReady === 'function') opts.onReady();
-    }).catch(err => {
-      console.warn('[KISA Garage3D] Could not load 3D car pack:', err);
-    });
+    }
+
+    startLoadCarPack();
 
     // Drag to orbit support
     function bindDragElement(el) {
@@ -531,6 +557,12 @@ window.KISAGarage3D = (function () {
 
     return {
       bindDragElement,
+      isReady() {
+        return loaded;
+      },
+      retryLoad() {
+        startLoadCarPack();
+      },
       setMode(mode) {
         viewMode = mode === 'garage' ? 'garage' : 'title';
       },

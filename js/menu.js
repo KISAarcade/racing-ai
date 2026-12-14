@@ -439,13 +439,18 @@
   }
 
   // =========================================================================
-  // AAA Pre-Title Boot Splash & Real 3D Asset Preloader (cold start only!)
+  // AAA Pre-Title Boot Splash & Real 3D Asset Preloader (waits for real 3D car load!)
   // =========================================================================
   const bootScreenEl = document.getElementById('boot-screen');
   const bootStatusEl = document.getElementById('boot-status');
   const bootPctEl = document.getElementById('boot-pct');
   const bootFillEl = document.getElementById('boot-bar-fill');
+  const bootSpinnerEl = document.getElementById('boot-spinner');
+  const bootErrorActionsEl = document.getElementById('boot-error-actions');
+  const btnBootRetry = document.getElementById('btn-boot-retry');
+  const btnBootSkip = document.getElementById('btn-boot-skip');
   const bootTipTextEl = document.getElementById('boot-tip-text');
+  const stageLoadPillEl = document.getElementById('stage-load-pill');
   const BOOT_TIPS = [
     '驾驶中按 Q 可随时预约 BOX 进站，进入维修通道后按 E 可开启自动接管进出站',
     '按 Shift / Ctrl 随时拨片切入 6 速手动挡，5 档 140 km/h 升 6 档拉出最高尾速',
@@ -454,44 +459,80 @@
     '在 3D 车库中可自由增减 1~12 支车队，并直接粘贴任意 AI 大模型的驾驶代码参战'
   ];
   let showroomAssetsReady = false;
+  let showroomLoadFailed = false;
+  let showroomLoadPct = 4;
+  let showroomLoadMsg = '正在初始化 WebGL2 3D 展厅渲染管线...';
+  let bootDismissed = false;
   const skipBootSplash = (window.location.hash === '#garage') ||
     !!(window.KISATransition && window.KISATransition.hasIncomingPagePayload);
 
+  function updateStageLoadPill() {
+    if (!stageLoadPillEl) return;
+    if (showroomAssetsReady) {
+      stageLoadPillEl.classList.add('hidden');
+      stageLoadPillEl.classList.remove('is-error');
+      return;
+    }
+    stageLoadPillEl.classList.remove('hidden');
+    if (showroomLoadFailed) {
+      stageLoadPillEl.classList.add('is-error');
+      stageLoadPillEl.textContent = '⚠️ 3D 车模加载失败 · 点击此处重试';
+    } else {
+      stageLoadPillEl.classList.remove('is-error');
+      stageLoadPillEl.textContent = `⏳ ${showroomLoadMsg}`;
+    }
+  }
+
+  function finishBootSplashNow() {
+    if (bootDismissed || !bootScreenEl) return;
+    bootDismissed = true;
+    bootScreenEl.classList.add('is-done');
+    triggerViewEnterAnim(titleView);
+    setTimeout(() => bootScreenEl.classList.add('is-hidden'), 480);
+  }
+
   if (bootScreenEl) {
     if (skipBootSplash) {
+      bootDismissed = true;
       bootScreenEl.classList.add('is-hidden');
     } else {
       if (bootTipTextEl) {
         bootTipTextEl.textContent = BOOT_TIPS[Math.floor(Math.random() * BOOT_TIPS.length)];
       }
       const bootStartTs = performance.now();
-      const MIN_BOOT_MS = 1450;
-      const MAX_BOOT_MS = 5500;
+      const MIN_BOOT_MS = 1050;
       let bootPct = 0;
 
       function tickBootLoader() {
+        if (bootDismissed) return;
         const elapsed = performance.now() - bootStartTs;
-        const canFinish = (showroomAssetsReady && elapsed >= MIN_BOOT_MS) || elapsed >= MAX_BOOT_MS;
-        const targetPct = canFinish
-          ? 100
-          : Math.min(showroomAssetsReady ? 94 : 84, Math.round((elapsed / MIN_BOOT_MS) * 84));
-        bootPct += (targetPct - bootPct) * (canFinish ? 0.32 : 0.18);
+
+        if (showroomLoadFailed) {
+          if (bootStatusEl) bootStatusEl.textContent = showroomLoadMsg;
+          if (bootSpinnerEl) bootSpinnerEl.style.visibility = 'hidden';
+          if (bootErrorActionsEl) bootErrorActionsEl.classList.remove('hidden');
+          requestAnimationFrame(tickBootLoader);
+          return;
+        }
+
+        if (bootSpinnerEl) bootSpinnerEl.style.visibility = 'visible';
+        if (bootErrorActionsEl) bootErrorActionsEl.classList.add('hidden');
+
+        // Wait for REAL 3D car pack readiness before opening the curtain!
+        const canFinish = showroomAssetsReady && elapsed >= MIN_BOOT_MS;
+        const targetPct = canFinish ? 100 : (showroomAssetsReady ? 96 : Math.min(95, showroomLoadPct));
+        bootPct += (targetPct - bootPct) * (canFinish ? 0.34 : 0.22);
         if (canFinish && bootPct > 98.8) bootPct = 100;
         const shown = Math.min(100, Math.max(0, Math.round(bootPct)));
         if (bootFillEl) bootFillEl.style.width = `${shown}%`;
         if (bootPctEl) bootPctEl.textContent = `${shown}%`;
         if (bootStatusEl) {
-          if (shown < 30) bootStatusEl.textContent = '正在初始化 WebGL2 3D 展厅渲染管线...';
-          else if (shown < 72) bootStatusEl.textContent = '正在加载 6 款 3D 赛车模型与金属漆面材质...';
-          else if (shown < 96) bootStatusEl.textContent = '正在校准 6 速变速箱物理与随机天气引擎...';
-          else bootStatusEl.textContent = '展厅已就绪 · 即将进入主界面';
+          bootStatusEl.textContent = (shown >= 99 && showroomAssetsReady)
+            ? '3D 车模已装配完成 · 即将进入主界面'
+            : showroomLoadMsg;
         }
-        if (shown >= 100) {
-          setTimeout(() => {
-            bootScreenEl.classList.add('is-done');
-            triggerViewEnterAnim(titleView);
-            setTimeout(() => bootScreenEl.classList.add('is-hidden'), 500);
-          }, 220);
+        if (shown >= 100 && showroomAssetsReady) {
+          setTimeout(finishBootSplashNow, 180);
           return;
         }
         requestAnimationFrame(tickBootLoader);
@@ -506,16 +547,53 @@
   const showroomCanvas = document.getElementById('showroom-canvas');
   const titleCarPill = document.getElementById('title-car-pill');
   const showroom = window.KISAGarage3D ? window.KISAGarage3D.createShowroom(showroomCanvas, {
+    onProgress(info) {
+      if (!info) return;
+      showroomLoadFailed = false;
+      if (typeof info.pct === 'number') showroomLoadPct = Math.max(4, Math.min(96, info.pct));
+      if (info.message) showroomLoadMsg = info.message;
+      updateStageLoadPill();
+    },
     onReady() {
       showroomAssetsReady = true;
+      showroomLoadFailed = false;
+      showroomLoadPct = 100;
+      showroomLoadMsg = '3D 车模已就绪';
+      updateStageLoadPill();
+    },
+    onError(errMsg) {
+      showroomLoadFailed = true;
+      showroomLoadMsg = `3D 车模下载受阻 (${errMsg || '网络波动'})，请点下方重试`;
+      updateStageLoadPill();
     },
     onTitleCarCycle(modelKey) {
       const m = MODELS.find(x => x.id === modelKey);
       if (titleCarPill && m) titleCarPill.textContent = `🏎️ ${m.full}`;
     }
-  }) : { bindDragElement: () => {}, setMode: () => {}, setCar: () => {} };
-  if (!window.KISAGarage3D) showroomAssetsReady = true;
+  }) : { bindDragElement: () => {}, setMode: () => {}, setCar: () => {}, retryLoad: () => {} };
+  if (!window.KISAGarage3D) {
+    showroomAssetsReady = true;
+  }
+  updateStageLoadPill();
   showroom.bindDragElement(document.getElementById('stage-drag-zone'));
+
+  btnBootRetry?.addEventListener('click', () => {
+    showroomLoadFailed = false;
+    showroomLoadPct = 5;
+    showroomLoadMsg = '正在重新连接下载 3D 车模包...';
+    updateStageLoadPill();
+    if (typeof showroom.retryLoad === 'function') showroom.retryLoad();
+  });
+  btnBootSkip?.addEventListener('click', () => {
+    finishBootSplashNow();
+  });
+  stageLoadPillEl?.addEventListener('click', () => {
+    if (!showroomLoadFailed) return;
+    showroomLoadFailed = false;
+    showroomLoadMsg = '正在重新下载 3D 车模包...';
+    updateStageLoadPill();
+    if (typeof showroom.retryLoad === 'function') showroom.retryLoad();
+  });
 
   // =========================================================================
   // View Switching & i18n Application

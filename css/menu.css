@@ -19,14 +19,15 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body {
-  width: 100%; height: 100%; overflow: hidden;
+  width: 100%; height: 100%; height: 100dvh; overflow: hidden;
   background: var(--bg); color: var(--text);
   font-family: var(--font);
   -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
 }
 
 #showroom-canvas {
-  position: fixed; inset: 0; width: 100vw; height: 100vh;
+  position: fixed; inset: 0; width: 100%; height: 100%;
   display: block; z-index: 0;
 }
 
@@ -768,6 +769,43 @@ body.in-garage .bg-vignette {
   box-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
   transition: width 0.12s linear;
 }
+.boot-error-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.boot-error-actions.hidden {
+  display: none;
+}
+.stage-load-pill {
+  align-self: center;
+  margin: auto 0;
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: rgba(9, 13, 24, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(12px);
+  pointer-events: auto;
+}
+.stage-load-pill.hidden {
+  display: none;
+}
+.stage-load-pill.is-error {
+  border-color: rgba(244, 63, 94, 0.72);
+  color: #fecdd3;
+  cursor: pointer;
+}
+.stage-load-pill.is-error:hover {
+  background: rgba(159, 18, 57, 0.42);
+}
 .boot-tip-bar {
   position: relative;
   z-index: 2;
@@ -999,21 +1037,43 @@ body.in-garage .bg-vignette {
 
 /* Compact Mobile Landscape Layout for Title & 3D Garage */
 @media (max-height: 540px) and (max-width: 980px) {
-  .topbar { padding: 8px 16px 4px; }
-  .title-layout { padding: 4px 18px; }
-  .title-rail { width: min(360px, 60vw); gap: 8px; }
-  .hero-title { font-size: 26px; }
-  .hero-sub { display: none; }
+  .topbar { padding: 6px 14px 2px; }
+  .title-layout { padding: 4px 16px 8px; }
+  .title-menu-col { width: min(350px, 56vw); gap: 8px; }
+  .game-title { font-size: 26px; margin-top: 2px; }
+  .game-subtitle { display: none; }
+  .main-menu-list { gap: 5px; }
   .menu-item { padding: 7px 12px; }
-  .mi-title { font-size: 13.5px; }
+  .mi-title { font-size: 13px; }
   .mi-sub { display: none; }
-  .menu-footer { padding: 4px 16px 6px; font-size: 10px; }
+  .title-status-bar { display: none; }
+  .menu-footer { padding: 3px 14px 5px; font-size: 10px; }
 
-  #garage-view { padding: 6px 10px; gap: 6px; overflow-y: auto; }
-  .garage-topbar { padding: 6px 10px; gap: 6px; }
-  .gt-name-input { width: 120px; }
-  .garage-grid { grid-template-columns: 185px minmax(200px, 1fr) 290px; gap: 8px; }
-  .garage-left, .garage-right { padding: 8px; gap: 6px; }
-  .team-card { padding: 6px 8px; }
-  .stage-bottom-bar { padding: 7px 9px; gap: 6px; }
+  #garage-view { padding: 6px 8px; gap: 6px; overflow: hidden; }
+  .garage-topbar { padding: 5px 8px; gap: 5px; flex-wrap: nowrap; }
+  .gt-name-input { width: 105px; font-size: 12px; padding: 3px 6px; }
+  .g-btn { padding: 5px 8px; font-size: 11px; }
+  .garage-grid {
+    display: grid !important;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    grid-template-columns: 162px minmax(170px, 1fr) 248px;
+    gap: 6px;
+  }
+  .garage-left, .garage-right {
+    min-height: 0;
+    overflow-y: auto;
+    padding: 7px;
+    gap: 6px;
+  }
+  .team-list { max-height: none; }
+  .team-card { padding: 6px 7px; gap: 7px; }
+  .tc-name { font-size: 11.5px; }
+  .stage-drag-zone { min-height: 120px; }
+  .stage-bottom-bar { padding: 6px 8px; gap: 5px; }
+  .boot-screen { padding: 14px 24px; }
+  .boot-logo { font-size: 40px; }
+  .boot-sub { margin-bottom: 10px; font-size: 12px; }
+  .boot-tip-bar { font-size: 11px; padding: 5px 12px; }
 }
