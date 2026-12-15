@@ -911,11 +911,14 @@
         ? 0
         : Math.sign(rawLinear) * ((absL - deadzone) / (1 - deadzone));
 
-      // Push UP (↖ / ↗) inside/above the joystick ring while steering to engage Drift!
-      // Pure left/right horizontal dragging NEVER accidentally triggers drift!
-      const driftUpOn = Math.max(24, joyW * 0.25);
-      const driftUpOff = Math.max(15, joyW * 0.16);
-      const hasSteerForDrift = Math.abs(linearSteer) >= 0.20;
+      // Two-step Intentional Up-Push Drift:
+      // 1) Steer solidly into the turn (|linearSteer| >= 0.55)
+      // 2) Deliberately push thumb CLEARLY UP past the top rim of the joystick circle (rawDy <= -0.58 * joyW)
+      // Normal diagonal/arc thumb sweeps inside the circle NEVER accidentally trigger drift!
+      const driftUpOn = Math.max(66, joyW * 0.58);
+      const driftUpOff = Math.max(46, joyW * 0.42);
+      const hasSteerForDrift = Math.abs(linearSteer) >= 0.55;
+      const isArmingUp = hasSteerForDrift && !joyAutoDrift && rawDy <= -(joyW * 0.38);
       const nextAutoDrift = hasSteerForDrift && (joyAutoDrift ? (rawDy <= -driftUpOff) : (rawDy <= -driftUpOn));
       if (nextAutoDrift !== joyAutoDrift) {
         joyAutoDrift = nextAutoDrift;
@@ -923,12 +926,12 @@
         syncDriftInput();
       }
 
-      // Visual knob follows horizontal steering cleanly and rises upward into the drift arc when pushed up!
-      const visualR = Math.max(24, joyW * (joyAutoDrift ? 0.44 : 0.40));
-      const vDist = Math.hypot(rawDx, rawDy);
-      const vx = vDist > visualR ? (rawDx / vDist) * visualR : rawDx;
-      const clampedUpDy = rawDy < 0 ? rawDy * 0.92 : rawDy * 0.35;
-      const vy = Math.max(-visualR, Math.min(visualR * 0.45, clampedUpDy));
+      // Visual knob follows horizontal steering cleanly and rises up past the top rim when pushing into Drift!
+      const visualR = Math.max(24, joyW * 0.42);
+      const maxUpVisual = Math.max(76, joyW * 0.64);
+      const vx = Math.max(-visualR, Math.min(visualR, rawDx));
+      const clampedUpDy = rawDy < 0 ? rawDy * 0.96 : rawDy * 0.30;
+      const vy = Math.max(-maxUpVisual, Math.min(visualR * 0.40, clampedUpDy));
       elTcJoyKnob.style.transform = `translate(${vx.toFixed(1)}px, ${vy.toFixed(1)}px)`;
 
       const absOut = Math.abs(linearSteer);
@@ -936,8 +939,11 @@
       elTcJoyKnob.classList.toggle('steer-mid', absOut >= 0.40 && !isFull && !joyAutoDrift);
       elTcJoyKnob.classList.toggle('steer-full', isFull);
       elTcJoyKnob.classList.toggle('steer-drift', joyAutoDrift);
+      elTcJoyBase.classList.toggle('is-drift-arming', isArmingUp);
       elTcJoyBase.classList.toggle('is-auto-drift', joyAutoDrift);
-      if (elTcJoyDriftTag) elTcJoyDriftTag.textContent = joyAutoDrift ? '💨 漂移中' : '▲ 上推漂移';
+      if (elTcJoyDriftTag) {
+        elTcJoyDriftTag.textContent = joyAutoDrift ? '💨 漂移中' : (isArmingUp ? '▲ 再往上推' : '▲ 推至圈外漂移');
+      }
       if (isFull && !wasFullLock) window.KISABgm?.vibrate(8);
       wasFullLock = isFull;
 
@@ -950,11 +956,11 @@
       wasFullLock = false;
       joyAutoDrift = false;
       syncDriftInput();
-      elTcJoyBase.classList.remove('is-dragging', 'is-auto-drift');
+      elTcJoyBase.classList.remove('is-dragging', 'is-drift-arming', 'is-auto-drift');
       elTcJoyBase.style.transform = 'translate(0px, 0px)';
       elTcJoyKnob.style.transform = 'translate(0px, 0px)';
       elTcJoyKnob.classList.remove('steer-mid', 'steer-full', 'steer-drift');
-      if (elTcJoyDriftTag) elTcJoyDriftTag.textContent = '▲ 上推漂移';
+      if (elTcJoyDriftTag) elTcJoyDriftTag.textContent = '▲ 推至圈外漂移';
       sim.state.playerInput.touchSteer = null;
     };
 

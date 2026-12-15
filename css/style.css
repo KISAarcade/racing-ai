@@ -2816,6 +2816,12 @@ body.is-touch-ui #drive-keys-bar {
   pointer-events: none;
   transition: background 0.10s ease, border-color 0.10s ease, box-shadow 0.10s ease, color 0.10s ease, transform 0.10s ease;
 }
+.tc-joystick-base.is-drift-arming .tc-joy-drift-tag {
+  background: rgba(139, 92, 246, 0.58);
+  border-color: rgba(216, 180, 254, 0.85);
+  color: #FAF5FF;
+  opacity: 1;
+}
 .tc-joystick-base.is-auto-drift .tc-joy-drift-tag {
   background: linear-gradient(120deg, rgba(168, 85, 247, 0.96), rgba(236, 72, 153, 0.94));
   border-color: rgba(255, 255, 255, 0.88);
