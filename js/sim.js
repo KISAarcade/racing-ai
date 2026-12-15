@@ -194,9 +194,9 @@ window.KISASim = (function () {
     return (carIdx === 0) ? 'medium' : 'hard';
   }
 
-  // ===== Steering (Forza Horizon Semi-Sim Grip: requires braking/lifting & Apex lines on sharp corners!) =====
-  const PLAYER_STEER_LAT_ACCEL = 19.5; // Authentic ~2.0G road-racer cornering limit (hairpins ~70-82 km/h -> must brake/Apex or drift!)
-  const STEER_LAT_ACCEL_MAX = 32.0;    // Fair AI cornering ceiling matching human physics scale
+  // ===== Steering (Forza Horizon Semi-Sim Grip: full-throttle pushes wide on hairpins, lift/trail-brake bites cleanly into Apex!) =====
+  const PLAYER_STEER_LAT_ACCEL = 25.0; // Base full-throttle limit (~2.55G); rises +16% (~29.0) on lift/trail-brake weight transfer!
+  const STEER_LAT_ACCEL_MAX = 32.0;    // Keep AI at verified 32.0 ceiling so Season 1 & built-in AI scripts never scrape walls
 
   // ===== Car durability (replaces the old random smoke/fire dice) =====
   const DMG_PER_SEVERITY = 12.0;   // health lost per 1.0 hazard severity (before stability reduction)
@@ -2728,9 +2728,9 @@ function drive(obs) {
             const rawKey = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
             const lowSpdRatio = clamp(Math.abs(car.forwardSpeed || 0) / 16.0, 0, 1);
             if (rawKey !== 0) {
-              // Calm & progressive at low speed (no twitchiness); scales cleanly with player Steer Sensitivity!
-              const turnInRate = (4.2 + 3.4 * lowSpdRatio) * steerSens;
-              const rampRate = (rawKey * car.playerSteerAxis < 0) ? ((10.5 + 6.0 * lowSpdRatio) * steerSens) : turnInRate;
+              // Calm & progressive at low speed (no twitchiness), crisp & responsive at cornering speed!
+              const turnInRate = (4.6 + 5.2 * lowSpdRatio) * steerSens;
+              const rampRate = (rawKey * car.playerSteerAxis < 0) ? ((11.5 + 6.5 * lowSpdRatio) * steerSens) : turnInRate;
               car.playerSteerAxis = clamp(car.playerSteerAxis + rawKey * rampRate * dt, -1, 1);
             } else {
               car.playerSteerAxis *= Math.exp(-14.5 * dt);
@@ -3225,11 +3225,16 @@ function drive(obs) {
         const gripTurnAuthority = car.isPlayerControlled
           ? clamp(0.18 + 0.82 * handlingGrip, 0.30, 1.28)
           : clamp(0.32 + 0.68 * handlingGrip, 0.40, 1.24);
-        const driftYawMult = (ctrl.drift && Math.abs(vFwd) > 9.5 && Math.abs(ctrl.steer) > 0.10) ? (car.isPlayerControlled ? 1.50 : 1.26) : 1.0;
+        const driftYawMult = (ctrl.drift && Math.abs(vFwd) > 9.5 && Math.abs(ctrl.steer) > 0.10) ? (car.isPlayerControlled ? 1.46 : 1.26) : 1.0;
+        // Authentic Front-Wheel Weight Transfer (Trail-Braking / Lift-Off Bite):
+        // Pinning 100% throttle into a hairpin understeers; lifting gas or tapping brake shifts weight forward (+16% turn-in bite)!
+        const frontLoadBonus = car.isPlayerControlled
+          ? (ctrl.brake > 0.15 ? 1.18 : (ctrl.throttle < 0.25 ? 1.13 : 1.0))
+          : 1.0;
         const kinYawRate = (vFwd / 2.95) * Math.tan(car.steerAngle) * gripTurnAuthority * driftYawMult * turnRateFactor;
         const absV = Math.max(8.0, Math.abs(vFwd));
         const kinFullLock = (absV / 2.95) * Math.tan(Math.max(0.05, maxSteer)) * gripTurnAuthority * driftYawMult * turnRateFactor;
-        const gripFullLock = (car.isPlayerControlled ? PLAYER_STEER_LAT_ACCEL : STEER_LAT_ACCEL_MAX) * gripTurnAuthority * driftYawMult / absV;
+        const gripFullLock = (car.isPlayerControlled ? (PLAYER_STEER_LAT_ACCEL * frontLoadBonus) : STEER_LAT_ACCEL_MAX) * gripTurnAuthority * driftYawMult / absV;
         const steerGainScale = kinFullLock > gripFullLock ? gripFullLock / kinFullLock : 1.0;
         const targetYawRate = kinYawRate * steerGainScale;
         if (!car.airborne) {
