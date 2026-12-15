@@ -374,11 +374,12 @@ window.KISARenderer3D = (function () {
   }
 
   // Crisp Signage, AI Team Garage Fascia & Checkered Flag Atlas (with pure #FFFFFF swatch at UV_SOLID!)
-  function createSignageAtlasTexture(gl, teams, cars) {
+  function createSignageAtlasTexture(gl, teams, cars, isMobile) {
     const cv = document.createElement('canvas');
-    cv.width = 2048;
-    cv.height = 1024;
+    cv.width = isMobile ? 1024 : 2048;
+    cv.height = isMobile ? 512 : 1024;
     const ctx = cv.getContext('2d');
+    if (isMobile) ctx.scale(0.5, 0.5);
 
     // Pure white base so UV_SOLID [0.02..0.10, 0.90..0.98] is 100% pure #FFFFFF
     ctx.fillStyle = '#FFFFFF';
@@ -465,12 +466,13 @@ window.KISARenderer3D = (function () {
     return [x0 / 2048, y0 / 2048, (x0 + w) / 2048, (y0 + h) / 2048];
   }
 
-  function createCarLiveryAtlasTexture(gl, teams, cars) {
+  function createCarLiveryAtlasTexture(gl, teams, cars, isMobile) {
     const S = 2048;
     const cv = document.createElement('canvas');
-    cv.width = S;
-    cv.height = S;
+    cv.width = isMobile ? 1024 : 2048;
+    cv.height = isMobile ? 1024 : 2048;
     const ctx = cv.getContext('2d');
+    if (isMobile) ctx.scale(0.5, 0.5);
 
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, S, S);
@@ -688,8 +690,18 @@ window.KISARenderer3D = (function () {
     const extAniso = gl.getExtension('EXT_texture_filter_anisotropic');
 
     const trackTex = createTrackTexture(gl, isMobileDevice);
-    const signTex = createSignageAtlasTexture(gl, sim.teams, sim.cars);
-    let carLiveryTex = createCarLiveryAtlasTexture(gl, sim.teams, sim.cars);
+    const signTex = createSignageAtlasTexture(gl, sim.teams, sim.cars, isMobileDevice);
+    let carLiveryTex = createCarLiveryAtlasTexture(gl, sim.teams, sim.cars, isMobileDevice);
+    let contextLost = false;
+    canvas3d.addEventListener('webglcontextlost', e => {
+      e.preventDefault();
+      contextLost = true;
+      console.warn('[KISA Renderer3D] WebGL2 context lost on device');
+    }, false);
+    canvas3d.addEventListener('webglcontextrestored', () => {
+      contextLost = false;
+      window.location.reload();
+    }, false);
     const solidWhiteTex = (() => {
       const t = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, t);
@@ -794,7 +806,7 @@ window.KISARenderer3D = (function () {
       void main() {
         vec4 texCol = texture(uTex, vUV);
         vec3 srgbBase = clamp(vColor.rgb * texCol.rgb * uTint.rgb, 0.0, 2.0);
-        vec3 base = pow(srgbBase, vec3(2.2));
+        vec3 base = pow(max(srgbBase, vec3(0.0001)), vec3(2.2));
         float alpha = vColor.a * texCol.a * uTint.a;
 
         vec3 N = normalize(vNormal);
@@ -804,10 +816,10 @@ window.KISARenderer3D = (function () {
           float wave1 = sin(vWorldPos.x * 0.45 + uTime * 2.1) * cos(vWorldPos.z * 0.38 - uTime * 1.6);
           float wave2 = sin(vWorldPos.x * 1.1 - uTime * 3.0) * sin(vWorldPos.z * 0.95 + uTime * 2.4);
           N = normalize(vec3(wave1 * 0.07 + wave2 * 0.04, 1.0, wave2 * 0.06));
-          float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+          float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 3.2);
           vec3 waterDeep = mix(vec3(0.09, 0.31, 0.49), vec3(0.08, 0.18, 0.28), uRain);
           vec3 waterRefl = mix(vec3(0.38, 0.66, 0.86), vec3(0.28, 0.38, 0.50), uRain);
-          base = pow(mix(waterDeep, waterRefl, fresnel * 0.78), vec3(2.2));
+          base = pow(max(mix(waterDeep, waterRefl, fresnel * 0.78), vec3(0.0001)), vec3(2.2));
         }
 
         float zoneMask = 0.0;
@@ -834,8 +846,8 @@ window.KISARenderer3D = (function () {
         vec3 H = normalize(uSunDir + V);
         float specPow = mix(96.0, 12.0, effRough);
         float specStrength = mix(0.66, 0.03, effRough);
-        float spec = pow(max(dot(N, H), 0.0), specPow) * specStrength * shadow;
-        float rim = pow(1.0 - max(dot(N, V), 0.0), 3.5) * mix(0.12, 0.20, effRain) * max(N.y, 0.0);
+        float spec = pow(max(dot(N, H), 0.0001), specPow) * specStrength * shadow;
+        float rim = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 3.5) * mix(0.12, 0.20, effRain) * max(N.y, 0.0);
         vec3 rimCol = mix(vec3(0.86, 0.74, 0.58), vec3(0.55, 0.68, 0.85), effRain);
 
         vec3 color = base * (hemi + sunCol * ndl * (0.15 + 0.85 * shadow)) + sunCol * spec * 0.48 + rimCol * rim;
@@ -866,7 +878,7 @@ window.KISARenderer3D = (function () {
               if (spot > 0.003) {
                 vec3 lVec = normalize(vec3(cPos.x + cDir.z * 2.0 - vWorldPos.x, max(0.38, cPos.y + 0.18 - vWorldPos.y), cPos.z + cDir.w * 2.0 - vWorldPos.z));
                 vec3 hVec = normalize(lVec + V);
-                float wSpec = pow(max(dot(N, hVec), 0.0), mix(18.0, 64.0, effRain)) * mix(0.22, 1.55, effRain);
+                float wSpec = pow(max(dot(N, hVec), 0.0001), mix(18.0, 64.0, effRain)) * mix(0.22, 1.55, effRain);
                 dynLight += vec3(1.0, 0.94, 0.82) * (base * 3.1 + vec3(wSpec * 0.72)) * spot;
               }
             }
@@ -880,7 +892,7 @@ window.KISARenderer3D = (function () {
               if (rSpot > 0.003) {
                 vec3 rlVec = normalize(vec3(cPos.x - cDir.z * 2.1 - vWorldPos.x, max(0.35, cPos.y + 0.15 - vWorldPos.y), cPos.z - cDir.w * 2.1 - vWorldPos.z));
                 vec3 rhVec = normalize(rlVec + V);
-                float rwSpec = pow(max(dot(N, rhVec), 0.0), mix(14.0, 48.0, effRain)) * mix(0.18, 1.35, effRain);
+                float rwSpec = pow(max(dot(N, rhVec), 0.0001), mix(14.0, 48.0, effRain)) * mix(0.18, 1.35, effRain);
                 dynLight += vec3(1.0, 0.06, 0.11) * (base * 2.4 + vec3(rwSpec * 0.65)) * rSpot;
               }
             }
@@ -899,7 +911,7 @@ window.KISARenderer3D = (function () {
             if (ign > ghostVis) discard;
           }
           if (uEmissive < 0.5) {
-            float ccFresnel = pow(1.0 - max(dot(N, V), 0.0), 3.8) * (1.0 - clamp(effRough * 2.1, 0.0, 1.0));
+            float ccFresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 3.8) * (1.0 - clamp(effRough * 2.1, 0.0, 1.0));
             color += mix(vec3(0.42, 0.56, 0.78), vec3(0.28, 0.36, 0.50), effRain) * ccFresnel * 0.75;
           }
         }
@@ -3141,7 +3153,7 @@ window.KISARenderer3D = (function () {
         if (curSig !== lastCarAtlasSig) {
           lastCarAtlasSig = curSig;
           gl.deleteTexture(carLiveryTex);
-          carLiveryTex = createCarLiveryAtlasTexture(gl, sim.teams, sim.cars);
+          carLiveryTex = createCarLiveryAtlasTexture(gl, sim.teams, sim.cars, isMobileDevice);
         }
         gl.bindTexture(gl.TEXTURE_2D, carLiveryTex);
         gl.uniform1i(progLocs.uIsCar, 1);
@@ -3185,8 +3197,9 @@ window.KISARenderer3D = (function () {
 
         if (customCar && customCar.glossy) {
           const pose = computeCarRoadPose(car, cosH, sinH);
-          M4.composeTRS(car.x, pose.yBody, car.z, yaw, pose.bPitch, pose.bRoll, 1, 1, 1, carBodyMat);
-          M4.composeTRS(car.x, pose.yWheel, car.z, yaw, pose.rPitch, pose.rRoll, 1, 1, 1, chassisPlaneMat);
+          const carZScale = (customCar.team === 'deepseek') ? 0.94 : 1.0;
+          M4.composeTRS(car.x, pose.yBody, car.z, yaw, pose.bPitch, pose.bRoll, 1, 1, carZScale, carBodyMat);
+          M4.composeTRS(car.x, pose.yWheel, car.z, yaw, pose.rPitch, pose.rRoll, 1, 1, carZScale, chassisPlaneMat);
           const paintRough = car.isPaceDrone ? 0.15 : ((modelKey === 'grok') ? 0.24 : 0.16);
           if (!isShadowPass && (car.isPaceDrone || useCustomTint)) gl.bindTexture(gl.TEXTURE_2D, solidWhiteTex);
           drawMesh(customCar.glossy, carBodyMat, progLocs, paceTint, bodyGlow, paintRough);
@@ -4165,6 +4178,7 @@ window.KISARenderer3D = (function () {
     }
 
     function render(camState, pixelMode, focusCarId, exportRes) {
+      if (contextLost || gl.isContextLost()) return;
       const isExp = !!exportRes;
       const dpr = isExp ? 1 : (isMobileDevice ? Math.min(window.devicePixelRatio || 1, 1.0) : (isLowGfx ? 1 : Math.min(window.devicePixelRatio || 1, 2)));
       const cssW = isExp ? exportRes.w : (canvas3d.clientWidth || window.innerWidth);
@@ -4330,7 +4344,7 @@ window.KISARenderer3D = (function () {
       }
 
       gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, shadowDepthTex);
+      gl.bindTexture(gl.TEXTURE_2D, shadowOk ? shadowDepthTex : solidWhiteTex);
       gl.uniform1i(uScene.uShadowMap, 1);
 
       gl.activeTexture(gl.TEXTURE0);

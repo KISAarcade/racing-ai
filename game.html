@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>KISA Racing · AI 竞速之王</title>
-  <link rel="stylesheet" href="css/style.css?v=147" />
+  <link rel="stylesheet" href="css/style.css?v=149" />
 </head>
 <body>
   <div id="viewport-wrap">
@@ -65,15 +65,23 @@
       </div>
 
       <div id="prd-config-view">
-        <div class="prd-sec-lbl">选择轮胎方案 <span class="prd-key-hint">快捷键 1 / 2 / 3</span></div>
+        <div class="prd-sec-lbl">选择 F1 轮胎策略 <span class="prd-key-hint">快捷键 1~5</span></div>
         <div class="prd-tire-list">
-          <button type="button" class="prd-opt-btn active" id="prd-tire-slick" data-tire="slick">
-            <span class="prd-opt-left"><b>🔴 更换干地软胎</b><small>干地抓地与极速最优</small></span>
-            <span class="prd-opt-right"><em class="prd-rec-tag" id="prd-rec-slick">推荐</em><strong>+6.0s</strong></span>
+          <button type="button" class="prd-opt-btn" id="prd-tire-soft" data-tire="soft">
+            <span class="prd-opt-left"><b>🔴 换软胎 Soft</b><small>极快抓地猛 · 约2圈（两停冲刺）</small></span>
+            <span class="prd-opt-right"><em class="prd-rec-tag" id="prd-rec-soft" style="display:none;">推荐</em><strong>+6.0s</strong></span>
+          </button>
+          <button type="button" class="prd-opt-btn active" id="prd-tire-medium" data-tire="medium">
+            <span class="prd-opt-left"><b>🟡 换中性胎 Medium</b><small>速度耐磨均衡 · 约3圈（攻守兼备）</small></span>
+            <span class="prd-opt-right"><em class="prd-rec-tag" id="prd-rec-medium" style="display:none;">推荐</em><strong>+6.0s</strong></span>
+          </button>
+          <button type="button" class="prd-opt-btn" id="prd-tire-hard" data-tire="hard">
+            <span class="prd-opt-left"><b>⚪ 换硬胎 Hard</b><small>超耐磨长续航 · 约4圈（一停稳跑）</small></span>
+            <span class="prd-opt-right"><em class="prd-rec-tag" id="prd-rec-hard" style="display:none;">推荐</em><strong>+6.0s</strong></span>
           </button>
           <button type="button" class="prd-opt-btn" id="prd-tire-wet" data-tire="wet">
-            <span class="prd-opt-left"><b>🔵 更换湿地全雨胎</b><small>雨天防打滑、泥地更稳</small></span>
-            <span class="prd-opt-right"><em class="prd-rec-tag" id="prd-rec-wet">推荐</em><strong>+6.0s</strong></span>
+            <span class="prd-opt-left"><b>🔵 换全雨胎 Wet</b><small>雨天防打滑 · 泥地更稳</small></span>
+            <span class="prd-opt-right"><em class="prd-rec-tag" id="prd-rec-wet" style="display:none;">推荐</em><strong>+6.0s</strong></span>
           </button>
           <button type="button" class="prd-opt-btn" id="prd-tire-keep" data-tire="keep">
             <span class="prd-opt-left"><b>⏭️ 保留当前轮胎</b><small>不换胎，节省 6 秒进站时间</small></span>
@@ -648,13 +656,16 @@
 
   <!-- Mobile Multi-Touch Motorsport Gamepad (auto-enabled on touch devices or via Settings preview) -->
   <div id="touch-controls-layer" aria-label="手机触屏手柄">
-    <!-- Left Thumb Zone: Analog Steering Joystick / Arrow Buttons + Rearview -->
+    <!-- Left Thumb Zone: Large Invisible Capture Pad + Floating Analog Steering Joystick (Pull Past Outer Ring = Auto Drift!) -->
     <div class="tc-left-zone" id="tc-left-zone">
+      <div class="tc-joy-pad" id="tc-joy-pad" aria-label="左下全区转向触控区"></div>
       <div class="tc-left-utils">
         <button type="button" class="tc-mini-pill" id="tc-steer-mode-btn">🕹️ 摇杆模式</button>
         <button type="button" class="tc-mini-pill" id="tc-rear-btn">🪞 按住后视镜</button>
       </div>
       <div class="tc-joystick-base" id="tc-joystick-base">
+        <div class="tc-joy-drift-ring"></div>
+        <div class="tc-joy-drift-tag" id="tc-joy-drift-tag">💨 自动漂移</div>
         <div class="tc-joystick-knob" id="tc-joystick-knob"></div>
       </div>
       <div class="tc-steer-btns">
@@ -686,14 +697,14 @@
   <script src="js/tutorial.js?v=1"></script>
   <script src="js/bgm.js?v=2"></script>
   <script src="js/track.js?v=46"></script>
-  <script src="js/sim.js?v=146"></script>
+  <script src="js/sim.js?v=149"></script>
   <script src="js/season1.js?v=1"></script>
   <script src="js/gltf_loader.js?v=32"></script>
   <script src="js/car_pack_loader.js?v=1"></script>
-  <script src="js/renderer3d.js?v=147"></script>
+  <script src="js/renderer3d.js?v=148"></script>
   <script src="js/audio.js?v=35"></script>
   <script src="js/batch_core.js?v=45"></script>
   <script src="js/studio.js?v=116"></script>
-  <script src="js/main.js?v=147"></script>
+  <script src="js/main.js?v=149"></script>
 </body>
 </html>

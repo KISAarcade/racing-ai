@@ -547,8 +547,19 @@
   const elPrdProgRem = document.getElementById('prd-prog-rem');
   const elPrdProgFoot = document.getElementById('prd-prog-foot');
   const prdTireBtns = Array.from(document.querySelectorAll('#pit-right-drawer .prd-opt-btn[data-tire]'));
-  const playerPitSelection = { tire: 'slick', repair: true };
+  const playerPitSelection = { tire: 'medium', repair: true };
   let playerPitServicingCarId = null;
+
+  function tireMetaOf(t) {
+    if (sim.getTireMeta) return sim.getTireMeta(t);
+    const map = {
+      soft:   { icon: '🔴', name: '软胎',   short: '软', color: '#F43F5E' },
+      medium: { icon: '🟡', name: '中性胎', short: '中', color: '#FACC15' },
+      hard:   { icon: '⚪', name: '硬胎',   short: '硬', color: '#E2E8F0' },
+      wet:    { icon: '🔵', name: '全雨胎', short: '雨', color: '#38BDF8' }
+    };
+    return map[t === 'slick' ? 'medium' : t] || map.medium;
+  }
 
   function updatePlayerPitDrawerPreview(car) {
     if (!car) return;
@@ -567,23 +578,26 @@
   function openPlayerPitDrawer(car) {
     if (!elPitDrawer || !car) return;
     const isWetWx = sim.state.weather === 'rain' || sim.state.weather === 'rain_warn' || sim.state.trackWetness > 0.34;
-    playerPitSelection.tire = isWetWx ? 'wet' : 'slick';
+    const lapsLeft = Math.max(1, (sim.state.totalLaps || 5) - (car.lap || 1));
+    const recTire = isWetWx ? 'wet' : (lapsLeft <= 2 ? 'soft' : (lapsLeft === 3 ? 'medium' : 'hard'));
+    playerPitSelection.tire = recTire;
     playerPitSelection.repair = car.carHealth < 96;
     playerPitServicingCarId = null;
 
+    const curTm = tireMetaOf(car.tireCompound);
     if (elPrdCarTitle) elPrdCarTitle.textContent = `#${car.num} ${car.driver}`;
     if (elPrdQuota) elPrdQuota.textContent = `进站 ${car.team.pitStopsLeft ?? 0}/3`;
-    if (elPrdCurTire) elPrdCurTire.textContent = `${car.tireCompound === 'wet' ? '🔵 雨胎' : '🔴 干胎'} ${Math.round(car.tireHealth)}%`;
+    if (elPrdCurTire) elPrdCurTire.textContent = `${curTm.icon} ${curTm.name} ${Math.round(car.tireHealth)}%`;
     if (elPrdCurHp) elPrdCurHp.textContent = `${Math.round(car.carHealth)}%`;
     if (elPrdCurWx) {
       elPrdCurWx.textContent = sim.state.weather === 'rain'
         ? '🌧️ 降雨湿滑'
         : (sim.state.weather === 'rain_warn' ? '🌦️ 即将降雨' : '☀️ 晴朗干地');
     }
-    const recSlick = document.getElementById('prd-rec-slick');
-    const recWet = document.getElementById('prd-rec-wet');
-    if (recSlick) recSlick.style.display = isWetWx ? 'none' : 'inline-block';
-    if (recWet) recWet.style.display = isWetWx ? 'inline-block' : 'none';
+    ['soft', 'medium', 'hard', 'wet'].forEach(k => {
+      const tag = document.getElementById(`prd-rec-${k}`);
+      if (tag) tag.style.display = (k === recTire) ? 'inline-block' : 'none';
+    });
 
     if (elPrdConfigView) elPrdConfigView.style.display = '';
     if (elPrdProgressView) elPrdProgressView.style.display = 'none';
@@ -602,13 +616,14 @@
     sim.state.pendingPitCar = null;
     sim.state.racePhase = 'racing';
     playerPitServicingCarId = car.id;
+    const newTm = tireMetaOf(car.tireCompound);
     if (elPrdQuota) elPrdQuota.textContent = `进站 ${car.team.pitStopsLeft ?? 0}/3`;
-    if (elPrdCurTire) elPrdCurTire.textContent = `${car.tireCompound === 'wet' ? '🔵 雨胎' : '🔴 干胎'} ${Math.round(car.tireHealth)}%`;
+    if (elPrdCurTire) elPrdCurTire.textContent = `${newTm.icon} ${newTm.name} ${Math.round(car.tireHealth)}%`;
     if (elPrdCurHp) elPrdCurHp.textContent = `${Math.round(car.carHealth)}%`;
     if (elPrdConfigView) elPrdConfigView.style.display = 'none';
     if (elPrdProgressView) elPrdProgressView.style.display = '';
     if (elPrdProgTitle) elPrdProgTitle.textContent = '🔧 技师团队正在全力作业...';
-    const tireLbl = res.tireAction === 'wet' ? '更换湿地雨胎' : (res.tireAction === 'slick' ? '更换干地软胎' : '保留原胎');
+    const tireLbl = res.tireAction === 'keep' ? '保留原胎' : `更换${newTm.icon}${newTm.name}`;
     if (elPrdProgDetail) elPrdProgDetail.textContent = res.doRepair ? `${tireLbl} + 车身维修` : tireLbl;
     if (elPrdProgFoot) elPrdProgFoot.textContent = car.playerPitAuto ? '🤖 自动接管：作业完成后自动驶出维修站' : '🎮 手动模式：作业完成后踩 W 驶出维修站';
   }
@@ -804,6 +819,7 @@
   });
   const elTouchLayer = document.getElementById('touch-controls-layer');
   const elTcLeftZone = document.getElementById('tc-left-zone');
+  const elTcJoyPad = document.getElementById('tc-joy-pad');
   const elTcJoyBase = document.getElementById('tc-joystick-base');
   const elTcJoyKnob = document.getElementById('tc-joystick-knob');
   const btnTcSteerMode = document.getElementById('tc-steer-mode-btn');
@@ -821,41 +837,70 @@
   const btnTcGearDn = document.getElementById('tc-gear-down');
   const btnTcGearMode = document.getElementById('tc-gear-mode');
 
+  // Block mobile browser pinch-zoom / multi-touch gesture hijacking inside gamepad layer so 3~4 simultaneous touches NEVER conflict!
+  if (elTouchLayer) {
+    const blockTouchGesture = e => {
+      if (e.target && e.target.closest && e.target.closest('#touch-controls-layer')) {
+        e.preventDefault();
+      }
+    };
+    elTouchLayer.addEventListener('touchstart', blockTouchGesture, { passive: false });
+    elTouchLayer.addEventListener('touchmove', blockTouchGesture, { passive: false });
+  }
+
+  // Unified Drift State: keyboard Space OR manual Drift button OR Joystick Over-Pull Auto-Drift (zero mutual clobber!)
+  let btnTouchDrift = false;
+  let joyAutoDrift = false;
+  function syncDriftInput() {
+    sim.state.playerInput.drift = (heldDriftKeys.size > 0) || btnTouchDrift || joyAutoDrift;
+  }
+
   function bindTouchHold(el, onDown, onUp) {
     if (!el) return;
-    let activePtr = null;
+    const activePtrs = new Set();
     const release = e => {
-      if (activePtr == null || (e && e.pointerId !== activePtr)) return;
-      activePtr = null;
-      el.classList.remove('pressed');
-      if (onUp) onUp();
+      if (e && e.pointerId != null) {
+        if (!activePtrs.has(e.pointerId)) return;
+        activePtrs.delete(e.pointerId);
+      } else {
+        activePtrs.clear();
+      }
+      if (activePtrs.size === 0) {
+        el.classList.remove('pressed');
+        if (onUp) onUp();
+      }
     };
     el.addEventListener('pointerdown', e => {
       e.preventDefault();
-      if (activePtr != null) return;
-      activePtr = e.pointerId;
-      el.setPointerCapture?.(e.pointerId);
-      el.classList.add('pressed');
-      window.KISABgm?.vibrate(10);
-      if (onDown) onDown();
+      e.stopPropagation();
+      const wasIdle = activePtrs.size === 0;
+      activePtrs.add(e.pointerId);
+      try { el.setPointerCapture?.(e.pointerId); } catch (_) {}
+      if (wasIdle) {
+        el.classList.add('pressed');
+        window.KISABgm?.vibrate(10);
+        if (onDown) onDown();
+      }
     });
     el.addEventListener('pointerup', release);
     el.addEventListener('pointercancel', release);
-    el.addEventListener('lostpointercapture', () => release());
+    el.addEventListener('lostpointercapture', release);
   }
 
-  // True Linear Proportional Left-Thumb Steering Joystick (horizontal axis decoupled from diagonal thumb drift -> ZERO understeer!)
-  if (elTcJoyBase && elTcJoyKnob) {
+  // Large Left-Pad Floating Analog Steering Joystick + Over-Pull Outer-Ring Auto-Drift!
+  // Touch ANYWHERE in bottom-left 44vw x 60dvh zone -> zero missed touches; drag past ring rim -> automatic handbrake drift while holding Gas!
+  if (elTcJoyPad && elTcJoyBase && elTcJoyKnob) {
     let joyPtr = null;
     let wasFullLock = false;
+    let anchorX = 0;
+    let anchorY = 0;
+    let joyW = 136;
+
     const updateJoy = (clientX, clientY) => {
-      const rect = elTcJoyBase.getBoundingClientRect();
-      const cx = rect.left + rect.width * 0.5;
-      const cy = rect.top + rect.height * 0.5;
-      const rawDx = clientX - cx;
-      const rawDy = clientY - cy;
-      // Full 100% steering lock reached at ~70% horizontal radius (35% of base width), unaffected by vertical thumb drift!
-      const effectiveR = Math.max(24, rect.width * 0.34);
+      const rawDx = clientX - anchorX;
+      const rawDy = clientY - anchorY;
+      // Full 100% clean grip steering reached at ~33% of base width (unaffected by vertical thumb drift!)
+      const effectiveR = Math.max(24, joyW * 0.33);
       const rawLinear = Math.max(-1, Math.min(1, rawDx / effectiveR));
       const deadzone = 0.04;
       const absL = Math.abs(rawLinear);
@@ -863,50 +908,97 @@
         ? 0
         : Math.sign(rawLinear) * ((absL - deadzone) / (1 - deadzone));
 
-      // Visual knob stays cleanly inside outer ring
-      const visualR = Math.max(22, rect.width * 0.38);
+      // Over-Pull Auto-Drift with hysteresis: drag thumb past the outer rim (~48% base width) to auto-engage handbrake drift!
+      const driftOnR = Math.max(46, joyW * 0.48);
+      const driftOffR = Math.max(38, joyW * 0.40);
+      const absDx = Math.abs(rawDx);
+      const nextAutoDrift = joyAutoDrift ? (absDx >= driftOffR) : (absDx >= driftOnR);
+      if (nextAutoDrift !== joyAutoDrift) {
+        joyAutoDrift = nextAutoDrift;
+        if (joyAutoDrift) window.KISABgm?.vibrate(16);
+        syncDriftInput();
+      }
+
+      // Visual knob rides cleanly inside ring normally, and stretches onto the outer drift halo when auto-drifting!
+      const visualR = Math.max(24, joyW * (joyAutoDrift ? 0.54 : 0.41));
       const vDist = Math.hypot(rawDx, rawDy);
       const vx = vDist > visualR ? (rawDx / vDist) * visualR : rawDx;
       const vy = vDist > visualR ? (rawDy / vDist) * visualR : rawDy;
       elTcJoyKnob.style.transform = `translate(${vx.toFixed(1)}px, ${(vy * 0.28).toFixed(1)}px)`;
 
       const absOut = Math.abs(linearSteer);
-      const isFull = absOut >= 0.92;
-      elTcJoyKnob.classList.toggle('steer-mid', absOut >= 0.40 && !isFull);
+      const isFull = absOut >= 0.92 && !joyAutoDrift;
+      elTcJoyKnob.classList.toggle('steer-mid', absOut >= 0.40 && !isFull && !joyAutoDrift);
       elTcJoyKnob.classList.toggle('steer-full', isFull);
+      elTcJoyKnob.classList.toggle('steer-drift', joyAutoDrift);
+      elTcJoyBase.classList.toggle('is-auto-drift', joyAutoDrift);
       if (isFull && !wasFullLock) window.KISABgm?.vibrate(8);
       wasFullLock = isFull;
 
       sim.state.playerInput.touchSteer = linearSteer;
     };
+
     const resetJoy = e => {
-      if (joyPtr == null || (e && e.pointerId !== joyPtr)) return;
+      if (joyPtr == null || (e && e.pointerId != null && e.pointerId !== joyPtr)) return;
       joyPtr = null;
       wasFullLock = false;
+      joyAutoDrift = false;
+      syncDriftInput();
+      elTcJoyBase.classList.remove('is-dragging', 'is-auto-drift');
+      elTcJoyBase.style.transform = 'translate(0px, 0px)';
       elTcJoyKnob.style.transform = 'translate(0px, 0px)';
-      elTcJoyKnob.classList.remove('steer-mid', 'steer-full');
+      elTcJoyKnob.classList.remove('steer-mid', 'steer-full', 'steer-drift');
       sim.state.playerInput.touchSteer = null;
     };
-    elTcJoyBase.addEventListener('pointerdown', e => {
+
+    elTcJoyPad.addEventListener('pointerdown', e => {
       e.preventDefault();
+      e.stopPropagation();
       if (joyPtr != null) return;
       joyPtr = e.pointerId;
-      elTcJoyBase.setPointerCapture?.(e.pointerId);
+      try { elTcJoyPad.setPointerCapture?.(e.pointerId); } catch (_) {}
+
+      // Measure resting joystick rect (clear any previous offset first)
+      elTcJoyBase.style.transform = 'translate(0px, 0px)';
+      const rect = elTcJoyBase.getBoundingClientRect();
+      joyW = Math.max(100, rect.width || 136);
+      const restCx = rect.left + joyW * 0.5;
+      const restCy = rect.top + joyW * 0.5;
+
+      // Touching near the resting circle keeps its anchor; touching anywhere else in the large left pad floats the joystick right under your thumb!
+      const distFromRest = Math.hypot(e.clientX - restCx, e.clientY - restCy);
+      if (distFromRest <= joyW * 0.52) {
+        anchorX = restCx;
+        anchorY = restCy;
+      } else {
+        const minCx = Math.max(joyW * 0.60, 78);
+        const maxCx = Math.max(minCx + 20, window.innerWidth * 0.38 - joyW * 0.30);
+        const minCy = Math.max(window.innerHeight * 0.44, 128);
+        const maxCy = Math.max(minCy + 10, window.innerHeight - joyW * 0.52 - 6);
+        anchorX = Math.max(minCx, Math.min(maxCx, e.clientX));
+        anchorY = Math.max(minCy, Math.min(maxCy, e.clientY));
+        elTcJoyBase.style.transform = `translate(${(anchorX - restCx).toFixed(1)}px, ${(anchorY - restCy).toFixed(1)}px)`;
+      }
+      elTcJoyBase.classList.add('is-dragging');
       updateJoy(e.clientX, e.clientY);
     });
-    elTcJoyBase.addEventListener('pointermove', e => {
+    elTcJoyPad.addEventListener('pointermove', e => {
       if (e.pointerId !== joyPtr) return;
       e.preventDefault();
       updateJoy(e.clientX, e.clientY);
     });
-    elTcJoyBase.addEventListener('pointerup', resetJoy);
-    elTcJoyBase.addEventListener('pointercancel', resetJoy);
-    elTcJoyBase.addEventListener('lostpointercapture', () => resetJoy());
+    elTcJoyPad.addEventListener('pointerup', resetJoy);
+    elTcJoyPad.addEventListener('pointercancel', resetJoy);
+    elTcJoyPad.addEventListener('lostpointercapture', resetJoy);
   }
 
-  btnTcSteerMode?.addEventListener('click', () => {
+  btnTcSteerMode?.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    e.stopPropagation();
     const isBtns = elTcLeftZone?.classList.toggle('mode-buttons');
     btnTcSteerMode.textContent = isBtns ? '◀▶ 按键模式' : '🕹️ 摇杆模式';
+    joyAutoDrift = false;
+    syncDriftInput();
     sim.state.playerInput.touchSteer = null;
     sim.state.playerInput.left = false;
     sim.state.playerInput.right = false;
@@ -916,13 +1008,24 @@
   bindTouchHold(btnTcRight, () => { sim.state.playerInput.right = true; }, () => { sim.state.playerInput.right = false; });
   bindTouchHold(btnTcGas, () => { sim.state.playerInput.up = true; }, () => { sim.state.playerInput.up = false; });
   bindTouchHold(btnTcBrake, () => { sim.state.playerInput.down = true; }, () => { sim.state.playerInput.down = false; });
-  bindTouchHold(btnTcDrift, () => { sim.state.playerInput.drift = true; }, () => { sim.state.playerInput.drift = false; });
+  bindTouchHold(btnTcDrift, () => { btnTouchDrift = true; syncDriftInput(); }, () => { btnTouchDrift = false; syncDriftInput(); });
   bindTouchHold(btnTcGearUp, () => { sim.state.playerInput.shiftUp = true; }, null);
   bindTouchHold(btnTcGearDn, () => { sim.state.playerInput.shiftDown = true; }, null);
-  btnTcGearMode?.addEventListener('click', () => { window.KISABgm?.vibrate(14); sim.state.playerInput.toggleGearMode = true; });
-  btnTcBox?.addEventListener('click', () => { window.KISABgm?.vibrate(20); triggerPlayerBoxToggle(); });
+  btnTcGearMode?.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    window.KISABgm?.vibrate(14);
+    sim.state.playerInput.toggleGearMode = true;
+  });
+  btnTcBox?.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    window.KISABgm?.vibrate(20);
+    triggerPlayerBoxToggle();
+  });
   btnTcSkill?.addEventListener('pointerdown', e => {
     e.preventDefault();
+    e.stopPropagation();
     btnTcSkill.classList.add('pressed');
     window.KISABgm?.vibrate(26);
     setTimeout(() => btnTcSkill.classList.remove('pressed'), 120);
@@ -1255,7 +1358,7 @@
     }
     if (e.code === 'Space') {
       heldDriftKeys.add(e.code);
-      sim.state.playerInput.drift = true;
+      syncDriftInput();
     }
     if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) {
       sim.state.playerInput.shiftUp = true;
@@ -1282,11 +1385,13 @@
     if (e.code === 'KeyV') {
       director.rearMirrorHold = true;
     }
-    // Right-Side Pit Strategy Drawer keyboard shortcuts (1/2/3/Enter) while paused in pit box!
+    // Right-Side Pit Strategy Drawer keyboard shortcuts (1~5 / Enter) while paused in pit box!
     if (elPitDrawer?.classList.contains('open') && sim.state.racePhase === 'paused_pit' && sim.state.pendingPitCar?.isPlayerControlled) {
-      if (e.code === 'Digit1') { playerPitSelection.tire = 'slick'; updatePlayerPitDrawerPreview(sim.state.pendingPitCar); return; }
-      if (e.code === 'Digit2') { playerPitSelection.tire = 'wet'; updatePlayerPitDrawerPreview(sim.state.pendingPitCar); return; }
-      if (e.code === 'Digit3') { playerPitSelection.tire = 'keep'; updatePlayerPitDrawerPreview(sim.state.pendingPitCar); return; }
+      if (e.code === 'Digit1') { playerPitSelection.tire = 'soft'; updatePlayerPitDrawerPreview(sim.state.pendingPitCar); return; }
+      if (e.code === 'Digit2') { playerPitSelection.tire = 'medium'; updatePlayerPitDrawerPreview(sim.state.pendingPitCar); return; }
+      if (e.code === 'Digit3') { playerPitSelection.tire = 'hard'; updatePlayerPitDrawerPreview(sim.state.pendingPitCar); return; }
+      if (e.code === 'Digit4') { playerPitSelection.tire = 'wet'; updatePlayerPitDrawerPreview(sim.state.pendingPitCar); return; }
+      if (e.code === 'Digit5') { playerPitSelection.tire = 'keep'; updatePlayerPitDrawerPreview(sim.state.pendingPitCar); return; }
       if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); confirmPlayerPitDrawer(); return; }
       return;
     }
@@ -1349,11 +1454,13 @@
     }
     if (e.code === 'Space') {
       heldDriftKeys.delete(e.code);
-      sim.state.playerInput.drift = heldDriftKeys.size > 0;
+      syncDriftInput();
     }
   });
   window.addEventListener('blur', () => {
     heldDriftKeys.clear();
+    btnTouchDrift = false;
+    joyAutoDrift = false;
     director.rearMirrorHold = false;
     sim.state.playerInput.up = false;
     sim.state.playerInput.down = false;
@@ -3664,10 +3771,16 @@
       document.body.classList.toggle('is-touch-driving', isDrivingTouch);
       if (anyDrivingPlayer && useTouchUI) {
         const inPitLane = anyDrivingPlayer.playerPitPhase === 'in_lane';
-        if (btnTcSkill) btnTcSkill.classList.toggle('is-pit-auto', inPitLane);
+        const skMax = Math.max(0.01, anyDrivingPlayer.skillMaxCd || 1);
+        const skPct = Math.min(100, Math.max(0, Math.round(((anyDrivingPlayer.skillCharge || 0) / skMax) * 100)));
+        const skReady = skPct >= 100;
+        if (btnTcSkill) {
+          btnTcSkill.classList.toggle('is-pit-auto', inPitLane);
+          btnTcSkill.classList.toggle('is-ready', !inPitLane && skReady);
+          btnTcSkill.style.setProperty('--skill-pct', `${skPct}%`);
+        }
         if (elTcSkillLbl) elTcSkillLbl.textContent = inPitLane ? '🤖 接管' : `${(sim.SKILLS[anyDrivingPlayer.skillId]?.icon || '⚡')} 技能`;
-        const skCharge = Math.round(anyDrivingPlayer.skillCharge || 0);
-        if (elTcSkillSub) elTcSkillSub.textContent = inPitLane ? '自动进站' : (skCharge >= 100 ? '已就绪!' : `${skCharge}%`);
+        if (elTcSkillSub) elTcSkillSub.textContent = inPitLane ? '自动进站' : (skReady ? '已就绪!' : `${skPct}%`);
         if (btnTcBox) {
           btnTcBox.style.display = isTestArena ? 'none' : '';
           btnTcBox.classList.toggle('is-box-on', !!(anyDrivingPlayer.wantsPit || inPitLane));
@@ -3781,14 +3894,14 @@
 
       const tireEl = row.children[3];
       const th = Math.round(c.tireHealth);
-      const cDot = c.tireCompound === 'wet' ? '🔵' : '🔴';
-      tireEl.textContent = `${cDot}${th}%`;
+      const tMeta = tireMetaOf(c.tireCompound);
+      tireEl.textContent = `${tMeta.icon}${th}%`;
       tireEl.style.background = c.tireCompound === 'wet'
         ? 'rgba(14,165,233,0.28)'
-        : (th > 60 ? 'rgba(16,185,129,0.22)' : (th > 32 ? 'rgba(245,158,11,0.25)' : 'rgba(239,68,68,0.32)'));
+        : (th > 45 ? 'rgba(16,185,129,0.22)' : (th > 25 ? 'rgba(245,158,11,0.25)' : 'rgba(239,68,68,0.34)'));
       tireEl.style.color = c.tireCompound === 'wet'
         ? '#7DD3FC'
-        : (th > 60 ? '#6EE7B7' : (th > 32 ? '#FCD34D' : '#FCA5A5'));
+        : (th > 45 ? '#6EE7B7' : (th > 25 ? '#FCD34D' : '#FCA5A5'));
 
       const hpEl = row.children[4];
       const hpv = Math.round(c.carHealth ?? 100);
@@ -3853,15 +3966,16 @@
       elTeleSurface.style.color = fc.inSlipstream ? '#67E8F9' : sCol;
     }
 
+    const fcTm = tireMetaOf(fc.tireCompound);
     if (elLblTire) {
-      elLblTire.textContent = fc.tireCompound === 'wet' ? '🔵 全雨胎' : '🔴 干地胎';
+      elLblTire.textContent = `${fcTm.icon} ${fcTm.name}`;
     }
     const tirePct = Math.round(fc.tireHealth);
     elBarTire.style.width = `${tirePct}%`;
     elBarTire.style.background = fc.tireCompound === 'wet'
       ? '#0EA5E9'
-      : (tirePct > 60 ? '#10B981' : (tirePct > 32 ? '#F59E0B' : '#EF4444'));
-    elValTire.textContent = `${tirePct}%`;
+      : (tirePct > 45 ? fcTm.color : (tirePct > 25 ? '#F59E0B' : '#EF4444'));
+    elValTire.textContent = tirePct <= 25 ? `${tirePct}% 悬崖!` : `${tirePct}%`;
 
     elLblSkill.textContent = `${fc.skillMeta.icon} ${fc.skillMeta.name}`;
     const skPct = Math.round((fc.skillCharge / fc.skillMaxCd) * 100);

@@ -939,6 +939,29 @@
       skillGrid.appendChild(b);
     });
 
+    // F1 Starting Tire Strategy (Red Soft / Yellow Medium / White Hard)
+    const startTireGrid = document.getElementById('start-tire-grid');
+    if (startTireGrid) {
+      startTireGrid.innerHTML = '';
+      const defTire = selCarIdx === 0 ? 'soft' : 'hard';
+      const curTire = (car.startTire === 'soft' || car.startTire === 'medium' || car.startTire === 'hard') ? car.startTire : defTire;
+      [
+        { id: 'soft',   lbl: '🔴 软胎 · 快(2圈)' },
+        { id: 'medium', lbl: '🟡 中性 · 稳(3圈)' },
+        { id: 'hard',   lbl: '⚪ 硬胎 · 久(4圈)' }
+      ].forEach(tp => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `seg-btn${curTire === tp.id ? ' active' : ''}`;
+        b.textContent = tp.lbl;
+        b.addEventListener('click', () => {
+          car.startTire = tp.id;
+          renderGarageAll();
+        });
+        startTireGrid.appendChild(b);
+      });
+    }
+
     // AI Source section
     document.getElementById('btn-src-custom').classList.toggle('active', tm.driverSource === 'custom');
     document.getElementById('btn-src-s1').classList.toggle('active', tm.driverSource === 'season1');
@@ -1288,6 +1311,7 @@
       return;
     }
     persistCurrentSlot(true);
+    try { showroom.destroy(); } catch (_) {}
     const raceUrl = `game.html?season=custom&rules=S2_BALANCED&laps=${season.laps}&mode=${season.mode}`;
     if (window.KISATransition) {
       window.KISATransition.navigate(raceUrl, { kicker: 'STARTING GRID', title: '发车格集结 · 即将开赛', accent: '#E11D48' });
@@ -1669,6 +1693,7 @@
   document.getElementById('btn-new-game').addEventListener('click', () => openSlotsModal('new'));
   document.getElementById('btn-load-game').addEventListener('click', () => openSlotsModal('load'));
   document.getElementById('btn-quick-s1').addEventListener('click', () => {
+    try { showroom.destroy(); } catch (_) {}
     const url = `game.html?season=s1&rules=S2_BALANCED&laps=${settings.laps}`;
     if (window.KISATransition) {
       window.KISATransition.navigate(url, { kicker: 'QUICK GRAND PRIX', title: 'AI 竞速大战 · 正在进场', accent: '#E11D48' });
@@ -1677,6 +1702,7 @@
     }
   });
   document.getElementById('btn-test-arena').addEventListener('click', () => {
+    try { showroom.destroy(); } catch (_) {}
     const hasCustom = !!readLS(LS_CUSTOM, '');
     const sParam = hasCustom ? 'custom' : 's1';
     const url = `game.html?arena=test&season=${sParam}&rules=S2_BALANCED`;

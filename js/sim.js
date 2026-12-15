@@ -167,9 +167,36 @@ window.KISASim = (function () {
   const MISSILE_TERMINAL_LOCK = 11.0;                  // m: missile stops steering inside this range (old 16.5)
   const BANANA_SPIN = 0.55, BANANA_TTL = 12;         // old 1.40s / 42s (balance pass 2: banana was the strongest skill)
 
-  // ===== Steering =====
-  const PLAYER_STEER_LAT_ACCEL = 44.0; // Forza Horizon-style responsive human cornering authority (never feels stuck/stiff!)
-  const STEER_LAT_ACCEL_MAX = 36.0; // m/s^2 at full lock for AI cars (track corners are designed for 29.5)
+  const TIRE_COMPOUNDS = {
+    soft:   { id: 'soft',   name: '软胎',   short: '软', icon: '🔴', color: '#F43F5E', speed: 1.045, accel: 1.07, grip: 1.13, wearMult: 1.62, estLaps: '约2圈 · 极速两停' },
+    medium: { id: 'medium', name: '中性胎', short: '中', icon: '🟡', color: '#FACC15', speed: 1.000, accel: 1.00, grip: 1.00, wearMult: 1.00, estLaps: '约3圈 · 攻守均衡' },
+    hard:   { id: 'hard',   name: '硬胎',   short: '硬', icon: '⚪', color: '#E2E8F0', speed: 0.968, accel: 0.95, grip: 0.91, wearMult: 0.64, estLaps: '约4圈 · 一停稳跑' },
+    wet:    { id: 'wet',    name: '全雨胎', short: '雨', icon: '🔵', color: '#38BDF8', speed: 0.990, accel: 0.98, grip: 1.00, wearMult: 1.00, estLaps: '雨天/泥地专用' }
+  };
+
+  function normalizeTire(t, fallback) {
+    if (t === 'soft' || t === 'medium' || t === 'hard' || t === 'wet') return t;
+    if (t === 'slick') return 'medium';
+    return fallback || 'medium';
+  }
+
+  function isDryTire(t) {
+    return t !== 'wet';
+  }
+
+  function getTireMeta(t) {
+    return TIRE_COMPOUNDS[normalizeTire(t)] || TIRE_COMPOUNDS.medium;
+  }
+
+  function chooseSmartDryTire(lapsRemaining, carIdx, aggressive) {
+    if (lapsRemaining <= 2) return 'soft';
+    if (lapsRemaining === 3) return (aggressive || carIdx === 0) ? 'soft' : 'medium';
+    return (carIdx === 0) ? 'medium' : 'hard';
+  }
+
+  // ===== Steering (Forza Horizon Semi-Sim Grip: requires braking/lifting & Apex lines on sharp corners!) =====
+  const PLAYER_STEER_LAT_ACCEL = 28.5; // Realistic semi-sim cornering limit (track curves ~29.5 -> push full throttle = understeer!)
+  const STEER_LAT_ACCEL_MAX = 32.0;    // Fair AI cornering ceiling matching human physics scale
 
   // ===== Car durability (replaces the old random smoke/fire dice) =====
   const DMG_PER_SEVERITY = 12.0;   // health lost per 1.0 hazard severity (before stability reduction)
@@ -213,7 +240,7 @@ window.KISASim = (function () {
       wetTireRainSpeed: 0.04,
       redFlag: 'heavy',              // only rare random heavy storms can bring a red flag (never fixed!)
       redFlagChance: 0.35,
-      tireWearPerSec: 0.46,
+      tireWearPerSec: 0.56,
       tireCurve: 'cliff',
       cutoffSec: 60.0
     }
@@ -238,18 +265,22 @@ window.KISASim = (function () {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  // Tyre performance from tyre health (0..100). classic = Season 1 curve; cliff = mild early, harsh below 30 %.
+  // Tyre performance from tyre health (0..100). Noticeable progressive wear below 45% + genuine F1 cliff below 25%!
   function tireCurve(kind, health) {
     const r = clamp(health / 100.0, 0, 1);
     if (kind === 'cliff') {
-      if (r >= 0.30) {
-        const k = (1.0 - r) / 0.70;
-        return { speed: 1.0 - 0.07 * k, grip: 1.0 - 0.12 * k };
+      if (r >= 0.45) {
+        const k = (1.0 - r) / 0.55;
+        return { speed: 1.0 - 0.04 * k, grip: 1.0 - 0.11 * k };
       }
-      const k = (0.30 - r) / 0.30;
-      return { speed: 0.93 - 0.17 * k, grip: 0.88 - 0.30 * k };
+      if (r >= 0.25) {
+        const k = (0.45 - r) / 0.20;
+        return { speed: 0.96 - 0.07 * k, grip: 0.89 - 0.19 * k };
+      }
+      const k = (0.25 - r) / 0.25;
+      return { speed: 0.89 - 0.17 * k, grip: 0.70 - 0.28 * k };
     }
-    return { speed: 0.70 + 0.30 * Math.pow(r, 0.55), grip: 0.52 + 0.48 * Math.pow(r, 0.65) };
+    return { speed: 0.70 + 0.30 * Math.pow(r, 0.55), grip: 0.48 + 0.52 * Math.pow(r, 0.65) };
   }
 
   // Performance multipliers from durability
@@ -415,7 +446,9 @@ window.KISASim = (function () {
           rfTimeOffset: 0,    // seconds carried into the total time at the red-flag grid restart (gap at the red flag)
           skipLapTime: false,
           lineBackCross: 0,   // backward start-line crossings still to be undone
-          tireCompound: 'slick', // 'slick' (🔴干地胎) | 'wet' (🔵湿地雨胎)
+          // Default starting F1 compound (team split if unspecified: Car #1 Medium/Soft attack, Car #2 Hard/Medium endurance)
+          startTire: normalizeTire(cc.startTire, tier === 0 ? 'soft' : 'hard'),
+          tireCompound: normalizeTire(cc.startTire, tier === 0 ? 'soft' : 'hard'), // 'soft' | 'medium' | 'hard' | 'wet'
           inSlipstream: false,
           smoking: false,
           smokeTimer: 0,
@@ -447,7 +480,7 @@ window.KISASim = (function () {
 
           // Pit Stop state machine
           wantsPit: false,
-          desiredPitTire: 'slick',
+          desiredPitTire: 'medium',
           desiredPitMode: 'upgrade', // 'upgrade' (uses 1/3 script quota) | 'tire_only' (fast 6s tire swap, 0 script quota)
           pitDecisionMadeThisLap: false,
           pitState: 'none', // 'none' | 'entering' | 'waiting' | 'exiting'
@@ -1433,7 +1466,10 @@ function drive(obs) {
         gapToLeader: car.gapToLeader, // 与头名秒差
         speed: car.speed,
         tireHealth: car.tireHealth,
-        tireCompound: car.tireCompound,
+        tireCompound: (/['"](soft|medium|hard)['"]/.test(car.team.customCodeStr || '') || !car.team.customScriptFn)
+          ? car.tireCompound
+          : (car.tireCompound === 'wet' ? 'wet' : 'slick'),
+        tireSpec: car.tireCompound,
         weather: state.weather,
         rainIntensity: state.rainIntensity,
         trackWetness: wetnessAt(car),
@@ -1542,7 +1578,9 @@ function drive(obs) {
           drift: !!out.drift,
           useSkill: !!out.useSkill,
           boxBox: !!out.boxBox,
-          pitTire: out.pitTire === 'wet' ? 'wet' : (out.pitTire === 'slick' ? 'slick' : null),
+          pitTire: (out.pitTire === 'wet' || out.pitTire === 'soft' || out.pitTire === 'medium' || out.pitTire === 'hard')
+            ? out.pitTire
+            : (out.pitTire === 'slick' ? chooseSmartDryTire(Math.max(1, TOTAL_LAPS - car.lap), car.carIndexInTeam, car.style.aggro > 0.78) : null),
           pitMode: customPitMode
         });
       }
@@ -1600,7 +1638,7 @@ function drive(obs) {
 
       const tireFactor = 0.78 + 0.22 * (car.tireHealth / 100);
       // Cautious drivers slow down on wet tarmac if stuck on dry slicks; Grok refuses to lift and slides wildly!
-      const wetCaution = (state.trackWetness > 0.30 && car.tireCompound === 'slick')
+      const wetCaution = (state.trackWetness > 0.30 && isDryTire(car.tireCompound))
         ? (1.0 - state.trackWetness * (0.22 - car.style.aggro * 0.11))
         : 1.0;
       const targetSpd = effectiveRefSpeed * (car.style.brakeMargin + upgradeBoost) * tireFactor * wetCaution;
@@ -1656,10 +1694,13 @@ function drive(obs) {
       const dryingFinalWindow = (state.weather === 'clearing' || (state.weather === 'sunny' && state.trackWetness < 0.28)) && car.tireCompound === 'wet';
       const wantsSlickAttack = dryingFinalWindow && (lapsRemaining >= 2 || (lapsRemaining === 1 && (car.carIndexInTeam === 0 || car.tireHealth < 58) && !isGrokGamble));
 
-      const wrongTireForRain = rainConfirmed && car.tireCompound === 'slick' && !isGrokGamble;
-      const wornOrDamaged = car.tireHealth < (30 + car.carIndexInTeam * 4) || car.carHealth < 38 || (car.carHealth < 55 && car.tireHealth < 50);
+      const wrongTireForRain = rainConfirmed && isDryTire(car.tireCompound) && !isGrokGamble;
+      const wearPitThresh = car.tireCompound === 'soft' ? 28 : (car.tireCompound === 'medium' ? 26 : 24);
+      const wornOrDamaged = car.tireHealth < (wearPitThresh + car.carIndexInTeam * 3) || car.carHealth < 38 || (car.carHealth < 55 && car.tireHealth < 46);
 
-      const pitTire = (state.weather === 'rain' || state.weather === 'rain_warn' || (state.trackWetness > 0.45 && state.weather !== 'clearing')) ? 'wet' : 'slick';
+      const pitTire = (state.weather === 'rain' || state.weather === 'rain_warn' || (state.trackWetness > 0.45 && state.weather !== 'clearing'))
+        ? 'wet'
+        : chooseSmartDryTire(Math.max(1, lapsRemaining), car.carIndexInTeam, car.style.aggro > 0.78);
       const canStillBenefit = car.lap >= 1 && car.lap < TOTAL_LAPS && pitCooldownReady && car.team.pitStopsLeft > 0;
       const shouldPit = !teammatePitting && canStillBenefit && (wrongTireForRain || wantsSlickAttack || wornOrDamaged);
 
@@ -1712,9 +1753,9 @@ function drive(obs) {
     // Player right-side pit strategy service: lets player choose slick/wet/keep + repair on/off!
     function applyPlayerPitService(car, opts) {
       opts = opts || {};
-      const tireAction = (opts.tireAction === 'wet' || opts.tireAction === 'slick' || opts.tireAction === 'keep')
+      const tireAction = (opts.tireAction === 'wet' || opts.tireAction === 'soft' || opts.tireAction === 'medium' || opts.tireAction === 'hard' || opts.tireAction === 'keep')
         ? opts.tireAction
-        : 'slick';
+        : (opts.tireAction === 'slick' ? 'medium' : 'medium');
       const doRepair = opts.repair !== false;
       const tireSec = tireAction === 'keep' ? 0.0 : 6.0;
       const repairSec = doRepair ? pitRepairSeconds(car) : 0.0;
@@ -1725,8 +1766,8 @@ function drive(obs) {
       car.pitWaitRemaining = waitSeconds;
       car.team.pitStopsLeft = Math.max(0, (car.team.pitStopsLeft ?? 3) - 1);
 
-      if (tireAction === 'slick' || tireAction === 'wet') {
-        car.tireCompound = tireAction;
+      if (tireAction !== 'keep') {
+        car.tireCompound = normalizeTire(tireAction);
         car.tireHealth = 100.0;
       }
       if (doRepair) {
@@ -1739,7 +1780,8 @@ function drive(obs) {
       car.pitCount++;
       car.lastPitTime = state.time;
 
-      const tireLbl = tireAction === 'wet' ? '🔵全雨胎' : (tireAction === 'slick' ? '🔴干地胎' : '不换胎');
+      const tMeta = getTireMeta(tireAction);
+      const tireLbl = tireAction === 'keep' ? '不换胎' : `${tMeta.icon}${tMeta.name}`;
       const repLbl = doRepair && repairSec >= 0.5 ? ` + 修车 ${repairSec.toFixed(1)}s` : '';
       pushRadio(car.team, `第 ${car.teamIdx + 1} 号车队 · #${car.num}`, `🔧 维修作业：${tireLbl}${repLbl}（停站 ${waitSeconds.toFixed(1)}s）`, 'PIT 🔧', 2);
       return { waitSeconds, tireAction, doRepair };
@@ -1755,7 +1797,9 @@ function drive(obs) {
         if (car.lap >= TOTAL_LAPS) return { ok: false, reason: '最后一圈无需进站' };
         if ((car.team.pitStopsLeft ?? 0) <= 0) return { ok: false, reason: '本队进站额度已用完' };
         car.wantsPit = true;
-        car.desiredPitTire = (state.weather === 'rain' || state.trackWetness > 0.36) ? 'wet' : 'slick';
+        car.desiredPitTire = (state.weather === 'rain' || state.trackWetness > 0.36)
+          ? 'wet'
+          : chooseSmartDryTire(Math.max(1, TOTAL_LAPS - car.lap), car.carIndexInTeam, false);
         pushRadio(car.team, `第 ${car.teamIdx + 1} 号车队 · #${car.num}`, '🟢 BOX 进站已预约（进站前可按 Q 取消），请从主直道右侧驶入维修区！', 'BOX ON', 2);
         return { ok: true, wantsPit: true };
       } else {
@@ -1800,9 +1844,12 @@ function drive(obs) {
     // (code changes only happen once, for every team, under the rain red flag).
     // The 'upgrade' path is kept only for the manual player-drive debug modal.
     function applyPitModification(car, realMinutes, newCodeStr, noteSummary, newTireCompound, pitModeOverride) {
-      const targetTire = (newTireCompound === 'wet' || newTireCompound === 'slick')
+      const fallbackDry = chooseSmartDryTire(Math.max(1, TOTAL_LAPS - car.lap), car.carIndexInTeam, car.style.aggro > 0.78);
+      const targetTire = (newTireCompound === 'wet' || newTireCompound === 'soft' || newTireCompound === 'medium' || newTireCompound === 'hard')
         ? newTireCompound
-        : (car.desiredPitTire || ((state.weather === 'rain' || state.trackWetness > 0.38) ? 'wet' : 'slick'));
+        : (newTireCompound === 'slick'
+          ? fallbackDry
+          : normalizeTire(car.desiredPitTire, (state.weather === 'rain' || state.trackWetness > 0.38) ? 'wet' : fallbackDry));
       const mode = pitModeOverride || (newCodeStr ? 'upgrade' : car.desiredPitMode) || 'tire_only';
       const doScriptUpgrade = (mode === 'upgrade' && car.team.pitQuotaLeft > 0);
       let codeResult = { applied: false, error: null };
@@ -1826,7 +1873,8 @@ function drive(obs) {
       car.pitCount++;
       car.lastPitTime = state.time;
 
-      const tireLabel = targetTire === 'wet' ? '🔵全雨胎' : '🔴干地软胎';
+      const tMeta = getTireMeta(targetTire);
+      const tireLabel = `${tMeta.icon}${tMeta.name}`;
 
       if (doScriptUpgrade) {
         car.team.pitQuotaLeft--;
@@ -1862,7 +1910,7 @@ function drive(obs) {
 
       c.carHealth = 100; c.smoking = false;
       c.tireHealth = 100;
-      c.tireCompound = (state.weather === 'rain' || state.trackWetness > 0.4) ? 'wet' : 'slick';
+      c.tireCompound = (state.weather === 'rain' || state.trackWetness > 0.4) ? 'wet' : chooseSmartDryTire(c);
       c.pitPath = null;
       c.wantsPit = false;
       c.pitState = 'waiting';
@@ -2665,9 +2713,13 @@ function drive(obs) {
           const inp = state.playerInput;
           const steerSens = clamp(Number(state.steerSensitivity) || 1.0, 0.5, 1.6);
           const isAnalogTouch = typeof inp.touchSteer === 'number';
+          const lowCalm = clamp(Math.abs(car.forwardSpeed || 0) / 16.0, 0, 1);
           if (isAnalogTouch) {
-            // Pure linear 1:1 proportional analog steering (snappy tracking, zero dead-band lag!)
-            car.playerSteerAxis += (clamp(inp.touchSteer * steerSens, -1, 1) - car.playerSteerAxis) * Math.min(1, dt * 28.0);
+            // Speed-sensitive analog touch joystick: calm & progressive at launch (<55 km/h), crisp 1:1 linear at race speed!
+            const rawT = clamp(inp.touchSteer * steerSens, -1, 1);
+            const lowCurve = 1.0 + 0.60 * (1.0 - lowCalm);
+            const shapedTouch = Math.sign(rawT) * Math.pow(Math.abs(rawT), lowCurve) * (0.72 + 0.28 * lowCalm);
+            car.playerSteerAxis += (shapedTouch - car.playerSteerAxis) * Math.min(1, dt * (14.0 + 14.0 * lowCalm));
           } else if (typeof inp.mouseSteer === 'number') {
             car.playerSteerAxis += (clamp(inp.mouseSteer * steerSens, -1, 1) - car.playerSteerAxis) * Math.min(1, dt * 16.0);
           } else {
@@ -2685,8 +2737,7 @@ function drive(obs) {
           }
           let shapedSteer;
           if (isAnalogTouch) {
-            // True linear proportional output for touch joystick (full authority, zero artificial understeer!)
-            shapedSteer = clamp(car.playerSteerAxis * (0.94 + 0.16 * steerSens), -1, 1);
+            shapedSteer = clamp(car.playerSteerAxis * (0.94 + 0.12 * steerSens), -1, 1);
           } else {
             const lowExp = 1.05 + 0.35 * (1.0 - clamp(Math.abs(car.forwardSpeed || 0) / 14.0, 0, 1));
             shapedSteer = clamp(Math.sign(car.playerSteerAxis) * Math.pow(Math.abs(car.playerSteerAxis), lowExp) * (0.76 + 0.24 * steerSens), -1, 1);
@@ -2809,7 +2860,7 @@ function drive(obs) {
             drift: !!inp.drift,
             useSkill: inp.skill,
             boxBox: inp.pitToggle,
-            pitTire: (state.weather === 'rain' || state.trackWetness > 0.36) ? 'wet' : 'slick',
+            pitTire: (state.weather === 'rain' || state.trackWetness > 0.36) ? 'wet' : chooseSmartDryTire(car),
             pitMode: 'tire_only'
           };
           state.playerInput.skill = false;
@@ -2857,7 +2908,8 @@ function drive(obs) {
           car.wantsPit = true;
           car.desiredPitTire = ctrl.pitTire || ((state.weather === 'rain' || state.trackWetness > 0.36) ? 'wet' : 'slick');
           car.desiredPitMode = reqMode;
-          const tireName = car.desiredPitTire === 'wet' ? '湿地雨胎' : '干地胎';
+          const tMetaRadio = getTireMeta(car.desiredPitTire);
+          const tireName = `${tMetaRadio.icon}${tMetaRadio.name}`;
           pushRadio(car.team, `第 ${car.teamIdx + 1} 号车队 · #${car.num}`, `🔧 申请本圈进站：更换${tireName}并检修赛车`, 'BOX BOX', 2);
         }
 
@@ -2915,44 +2967,45 @@ function drive(obs) {
         const sw = RULES.slickWet || RULESETS.S2_BALANCED.slickWet;
         const wetRainSpd = RULES.wetTireRainSpeed || 0.0;
 
-        let compoundGripMult = 1.0;
-        let compoundSpeedMult = 1.0;
-        let compoundAccelMult = 1.0;
-        let compoundSlipMult = 1.0;
-        let compoundWearMult = 1.0;
+          const cSpec = getTireMeta(car.tireCompound);
+          let compoundGripMult = cSpec.grip;
+          let compoundSpeedMult = cSpec.speed;
+          let compoundAccelMult = cSpec.accel;
+          let compoundSlipMult = 1.0;
+          let compoundWearMult = cSpec.wearMult;
 
-        if (!isWetTire) {
-          if (onPaved && wet > 0.05) {
-            compoundGripMult = 1.0 - sw.grip * wet;
-            compoundSpeedMult = 1.0 - sw.speed * wet;
-            compoundAccelMult = 1.0 - sw.accel * wet;
-            compoundSlipMult = 1.0 + sw.slip * wet;
-          } else if (isDirt) {
-            const ds = sw.dirtScale != null ? sw.dirtScale : 1.0;
-            compoundGripMult = 0.86 - 0.34 * ds * wet;
-            compoundSpeedMult = 0.94 - 0.14 * ds * wet;
-            compoundAccelMult = 0.90 - 0.22 * ds * wet;
-            compoundSlipMult = 1.28 + 1.45 * ds * wet;
-          }
-        } else {
-          if (onPaved) {
-            const dryness = clamp(1.0 - wet * 2.6, 0, 1);
-            compoundGripMult = 0.98 - 0.18 * dryness;
-            compoundSpeedMult = (0.99 - wetRainSpd * wet) - 0.125 * dryness;
-            compoundAccelMult = 0.98 - 0.12 * dryness;
-            compoundSlipMult = 0.85 + 0.30 * dryness;
-            compoundWearMult = 1.0 + 1.35 * dryness;
-          } else if (isDirt) {
-            compoundGripMult = 1.10 + 0.15 * wet;
-            compoundSpeedMult = 1.04;
-            compoundAccelMult = 1.08;
-            compoundSlipMult = 0.82;
-            compoundWearMult = 1.05;
+          if (!isWetTire) {
+            if (onPaved && wet > 0.05) {
+              compoundGripMult *= (1.0 - sw.grip * wet);
+              compoundSpeedMult *= (1.0 - sw.speed * wet);
+              compoundAccelMult *= (1.0 - sw.accel * wet);
+              compoundSlipMult = 1.0 + sw.slip * wet;
+            } else if (isDirt) {
+              const ds = sw.dirtScale != null ? sw.dirtScale : 1.0;
+              compoundGripMult *= (0.86 - 0.34 * ds * wet);
+              compoundSpeedMult *= (0.94 - 0.14 * ds * wet);
+              compoundAccelMult *= (0.90 - 0.22 * ds * wet);
+              compoundSlipMult = 1.28 + 1.45 * ds * wet;
+            }
           } else {
-            compoundGripMult = 1.05;
-            compoundSpeedMult = 1.02;
+            if (onPaved) {
+              const dryness = clamp(1.0 - wet * 2.6, 0, 1);
+              compoundGripMult = 0.98 - 0.18 * dryness;
+              compoundSpeedMult = (0.99 - wetRainSpd * wet) - 0.125 * dryness;
+              compoundAccelMult = 0.98 - 0.12 * dryness;
+              compoundSlipMult = 0.85 + 0.30 * dryness;
+              compoundWearMult = 1.0 + 1.35 * dryness;
+            } else if (isDirt) {
+              compoundGripMult = 1.10 + 0.15 * wet;
+              compoundSpeedMult = 1.04;
+              compoundAccelMult = 1.08;
+              compoundSlipMult = 0.82;
+              compoundWearMult = 1.05;
+            } else {
+              compoundGripMult = 1.05;
+              compoundSpeedMult = 1.02;
+            }
           }
-        }
 
         const surfaceGrip = {
           tarmac:   1.00,
@@ -3033,13 +3086,13 @@ function drive(obs) {
         let vLat = -car.vx * sinA + car.vz * cosA;
 
         // Speed-Sensitive Steering Lock Attenuation:
-        // Calm & controlled at low speed (<16 m/s), keeping the exact crisp medium/high-speed feel untouched!
+        // Super calm & smooth at launch (<16 m/s), crisp & authoritative through medium/high-speed corners!
         const pLowBlend = clamp(Math.abs(vFwd) / 16.0, 0, 1);
-        const baseMaxSteer = (car.isPlayerControlled ? (0.40 + 0.26 * pLowBlend) : 0.54) + car.stats.handling * 0.035;
-        const speedSteerScale = 1.0 / (1.0 + Math.max(0, Math.abs(vFwd) - 16.0) * (car.isPlayerControlled ? 0.020 : 0.034));
-        const maxSteer = baseMaxSteer * speedSteerScale * (ctrl.drift ? (car.isPlayerControlled ? 1.30 : 1.18) : 1.0);
+        const baseMaxSteer = (car.isPlayerControlled ? (0.27 + 0.35 * pLowBlend) : 0.54) + car.stats.handling * 0.032;
+        const speedSteerScale = 1.0 / (1.0 + Math.max(0, Math.abs(vFwd) - 16.0) * (car.isPlayerControlled ? 0.022 : 0.034));
+        const maxSteer = baseMaxSteer * speedSteerScale * (ctrl.drift ? (car.isPlayerControlled ? 1.32 : 1.18) : 1.0);
         const targetSteer = ctrl.steer * maxSteer;
-        const steerServo = car.isPlayerControlled ? (13.0 + 9.0 * pLowBlend) : 13.5;
+        const steerServo = car.isPlayerControlled ? (8.8 + 12.0 * pLowBlend) : 13.5;
         car.steerAngle += (targetSteer - car.steerAngle) * Math.min(1, dt * steerServo);
 
         // Longitudinal force + 6-Speed (+R) Transmission Physics (calibrated to true aero-drag equilibrium!)
@@ -3122,7 +3175,9 @@ function drive(obs) {
           if (ctrl.reverse) {
             accelCmd = vFwd > -14.5 ? -18.0 : 0.0;
           } else if (ctrl.brake > 0) {
-            const brakeForce = 44.0 * ctrl.brake;
+            // Grip-coupled ABS braking: fresh Softs bite hard; bald/wet slicks genuinely stretch braking zones!
+            const brakeGrip = clamp(surfaceGrip * tireGripMult * compoundGripMult, 0.42, 1.18);
+            const brakeForce = (26.0 + 18.0 * brakeGrip) * ctrl.brake;
             accelCmd = vFwd > 0 ? -Math.min(brakeForce, vFwd / Math.max(dt, 0.016)) : (vFwd < 0 ? Math.min(brakeForce, -vFwd / Math.max(dt, 0.016)) : 0);
           } else {
             const handbrakeScrub = (ctrl.drift && vFwd > 14) ? -5.5 : 0;
@@ -3160,11 +3215,13 @@ function drive(obs) {
         vFwd += (accelCmd - aeroDrag) * dt;
         vFwd = clamp(vFwd, car.isPlayerControlled ? -15 : -10, 76);
 
-        // Angular velocity & lateral grip (compoundGripMult directly governs corner turn-in vs understeer!)
+        // Angular velocity & lateral grip (undiluted Forza Horizon semi-sim physics: compound & tire wear genuinely felt!)
         const handlingGrip = (HANDLING_GRIP_BASE + car.stats.handling * HANDLING_GRIP_PER_PT) * surfaceGrip * tireGripMult * compoundGripMult * hp.grip;
         const turnRateFactor = car.airborne ? 0.0 : clamp(Math.abs(vFwd) / (car.isPlayerControlled ? 11.0 : 10.0), 0, 1);
-        const gripTurnAuthority = clamp(0.38 + 0.62 * handlingGrip, 0.42, 1.24);
-        const driftYawMult = (ctrl.drift && Math.abs(vFwd) > 10 && Math.abs(ctrl.steer) > 0.10) ? (car.isPlayerControlled ? 1.46 : 1.26) : 1.0;
+        const gripTurnAuthority = car.isPlayerControlled
+          ? clamp(0.18 + 0.82 * handlingGrip, 0.30, 1.28)
+          : clamp(0.32 + 0.68 * handlingGrip, 0.40, 1.24);
+        const driftYawMult = (ctrl.drift && Math.abs(vFwd) > 10 && Math.abs(ctrl.steer) > 0.10) ? (car.isPlayerControlled ? 1.44 : 1.26) : 1.0;
         const kinYawRate = (vFwd / 2.95) * Math.tan(car.steerAngle) * gripTurnAuthority * driftYawMult * turnRateFactor;
         const absV = Math.max(8.0, Math.abs(vFwd));
         const kinFullLock = (absV / 2.95) * Math.tan(Math.max(0.05, maxSteer)) * gripTurnAuthority * driftYawMult * turnRateFactor;
@@ -3172,32 +3229,35 @@ function drive(obs) {
         const steerGainScale = kinFullLock > gripFullLock ? gripFullLock / kinFullLock : 1.0;
         const targetYawRate = kinYawRate * steerGainScale;
         if (!car.airborne) {
-          car.yawRate += (targetYawRate - car.yawRate) * Math.min(1, dt * (car.isPlayerControlled ? 16.0 : 11.5));
+          car.yawRate += (targetYawRate - car.yawRate) * Math.min(1, dt * (car.isPlayerControlled ? 14.5 : 11.5));
         } else {
           car.yawRate *= Math.exp(-0.8 * dt);
         }
 
-        // Hydroplaning micro-instability when speeding on dry slicks in heavy rain!
-        if (!car.airborne && !isWetTire && wet > 0.48 && vFwd > 32) {
-          car.yawRate += Math.sin(state.time * 13.5 + car.id * 2.3) * 0.68 * wet * dt;
+        // Hydroplaning & worn-tire instability when pushing hard on bald/wet slicks!
+        if (!car.airborne && !isWetTire && wet > 0.48 && vFwd > 30) {
+          car.yawRate += Math.sin(state.time * 13.5 + car.id * 2.3) * 0.72 * wet * dt;
+        } else if (!car.airborne && car.isPlayerControlled && car.tireHealth < 28 && vFwd > 28 && Math.abs(ctrl.steer) > 0.35) {
+          car.yawRate += Math.sin(state.time * 9.5 + car.id) * 0.32 * (1.0 - car.tireHealth / 28.0) * dt;
         }
         car.heading = wrapAngle(car.heading + car.yawRate * dt);
 
-        // Outward centrifugal drift slip (amplified by Handbrake Drift, S3 mud/gravel, & bald slicks in rain!)
-        let baseSlip = isDirt ? 0.30 : 0.13;
+        // Alive centrifugal corner slip (amplified naturally as tire wear climbs or when handbrake-drifting!)
+        const wearSlipBoost = 1.0 + Math.max(0, 1.0 - tireGripMult) * 1.45;
+        let baseSlip = (isDirt ? 0.32 : (car.isPlayerControlled ? 0.21 : 0.15)) * wearSlipBoost;
         if (ctrl.drift && vFwd > 14 && Math.abs(ctrl.steer) > 0.12) {
-          baseSlip = Math.max(baseSlip, 0.36);
+          baseSlip = Math.max(baseSlip, 0.38);
         }
         if (!car.airborne) {
           vLat -= car.yawRate * vFwd * baseSlip * compoundSlipMult * dt;
         }
 
-        // Lateral damping: relaxed during collisions, handbrake drifts, and low-grip wrong-tire slides!
-        let dampStrength = 6.8;
+        // Lateral damping: relaxed for lively weight transfer & unmistakable worn-tire wash-out (no more glued slot car!)
+        let dampStrength = car.isPlayerControlled ? 4.9 : 6.4;
         if (car.airborne) dampStrength = 0.35;
-        else if (car.bumpSlipTimer > 0) dampStrength = 2.3;
-        else if (ctrl.drift && vFwd > 14) dampStrength = 3.0;
-        else if (compoundGripMult < 0.72) dampStrength = 3.6;
+        else if (car.bumpSlipTimer > 0) dampStrength = 2.2;
+        else if (ctrl.drift && vFwd > 14) dampStrength = 2.7;
+        else if (tireGripMult < 0.72 || compoundGripMult < 0.76) dampStrength = 3.0;
         const latDamp = Math.exp(-handlingGrip * dampStrength * dt);
         vLat *= latDamp;
 
@@ -4355,7 +4415,7 @@ function drive(obs) {
         c.tireHealth = 100.0;
         c.carHealth = 100.0;
         c.redFlagHold = false;
-        c.tireCompound = 'slick';
+        c.tireCompound = normalizeTire(c.startTire, c.carIndexInTeam === 0 ? 'soft' : 'hard');
         c.lastItemWavePicked = -1;
         c.telemetry = {
           wallHits: 0, carCollisions: 0, missileHitsTaken: 0, bananaHitsTaken: 0,
@@ -4751,7 +4811,7 @@ ${car.team.customCodeStr}
         car.rfTimeOffset = 0;
         car.skipLapTime = false;
         car.lineBackCross = 0;
-        car.tireCompound = 'slick';
+        car.tireCompound = normalizeTire(car.startTire, car.carIndexInTeam === 0 ? 'soft' : 'hard');
         car.inSlipstream = false;
         car.smoking = false; car.smokeTimer = 0;
         car.onFire = false; car.fireTimer = 0;
@@ -4765,7 +4825,7 @@ ${car.team.customCodeStr}
         car.shieldTimer = 0; car.empSlowTimer = 0; car.obstacleSlowTimer = 0;
         car.bananaSpinTimer = 0; car.bananaDropQueue = 0; car.bananaDropTick = 0; car.bananaSpinPhase = 0;
 
-        car.wantsPit = false; car.desiredPitTire = 'slick'; car.desiredPitMode = 'upgrade';
+        car.wantsPit = false; car.desiredPitTire = 'medium'; car.desiredPitMode = 'upgrade';
         car.pitDecisionMadeThisLap = false; car.pitState = 'none';
         car.playerPitPhase = 'none'; car.playerPitAuto = false;
         car.pitPath = null; car.pitPathIdx = 0;
@@ -4857,9 +4917,12 @@ ${car.team.customCodeStr}
       restartRace,
       startTestTrackExam,
       buildTestFeedbackPrompt,
-      buildPitPromptReport
+      buildPitPromptReport,
+      TIRE_COMPOUNDS,
+      getTireMeta,
+      normalizeTire
     };
   }
 
-  return { createSimulation, SKILLS, TEAMS_CONFIG, RULESETS, resolveRules, mulberry32 };
+  return { createSimulation, SKILLS, TIRE_COMPOUNDS, getTireMeta, normalizeTire, TEAMS_CONFIG, RULESETS, resolveRules, mulberry32 };
 })();

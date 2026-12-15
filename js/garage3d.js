@@ -533,7 +533,8 @@ window.KISAGarage3D = (function () {
       // 2. Active 3D Car
       const car = loaded ? (carsByKey[activeModel] || carsByKey.claude) : null;
       if (car) {
-        const bodyMat = mat4Identity();
+        const zScale = car.team === 'deepseek' ? 0.94 : 1.0;
+        const bodyMat = mat4TRS(0, 0, 0, 0, 1, 1, zScale);
         const defCol = MODEL_DEFAULT_COLORS[car.team] || '';
         const useCustomPaint = String(activePrimary || '').toUpperCase() !== defCol;
         const paintRgb = useCustomPaint ? hexToRgb(activePrimary) : [1, 1, 1];
@@ -545,7 +546,7 @@ window.KISAGarage3D = (function () {
         drawPart(car.lightRear, bodyMat, [1.0, 0.08, 0.12, 1.0], 0.08, 1.9, true, vp, eye, accentRgb);
 
         for (const w of car.wheels) {
-          const wm = mat4TRS(w.pivot[0], w.pivot[1], w.pivot[2], 0, 1, 1, 1);
+          const wm = mat4TRS(w.pivot[0], w.pivot[1], w.pivot[2] * zScale, 0, 1, 1, zScale);
           drawPart(w.mesh, wm, [0.55, 0.57, 0.60, 1.0], 0.72, 0.0, false, vp, eye, accentRgb);
         }
       }
@@ -554,6 +555,13 @@ window.KISAGarage3D = (function () {
     }
 
     rafId = requestAnimationFrame(renderFrame);
+
+    function releaseGlContext() {
+      destroyed = true;
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      try { gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch (_) {}
+    }
+    window.addEventListener('pagehide', releaseGlContext, { once: true });
 
     return {
       bindDragElement,
@@ -571,10 +579,7 @@ window.KISAGarage3D = (function () {
         activePrimary = primaryHex || MODEL_DEFAULT_COLORS[activeModel];
         activeAccent = accentHex || activePrimary;
       },
-      destroy() {
-        destroyed = true;
-        if (rafId) cancelAnimationFrame(rafId);
-      }
+      destroy: releaseGlContext
     };
   }
 
