@@ -829,6 +829,8 @@
   const btnTcGas = document.getElementById('tc-gas-btn');
   const btnTcBrake = document.getElementById('tc-brake-btn');
   const btnTcDrift = document.getElementById('tc-drift-btn');
+  const elTcDriftLbl = document.getElementById('tc-drift-lbl');
+  const elTcDriftSub = document.getElementById('tc-drift-sub');
   const btnTcSkill = document.getElementById('tc-skill-btn');
   const elTcSkillLbl = document.getElementById('tc-skill-lbl');
   const elTcSkillSub = document.getElementById('tc-skill-sub');
@@ -908,9 +910,9 @@
         ? 0
         : Math.sign(rawLinear) * ((absL - deadzone) / (1 - deadzone));
 
-      // Over-Pull Auto-Drift with hysteresis: drag thumb past the outer rim (~48% base width) to auto-engage handbrake drift!
-      const driftOnR = Math.max(46, joyW * 0.48);
-      const driftOffR = Math.max(38, joyW * 0.40);
+      // Over-Pull Auto-Drift with hysteresis: drag thumb past the outer rim (~44% base width) to auto-engage handbrake drift!
+      const driftOnR = Math.max(42, joyW * 0.44);
+      const driftOffR = Math.max(34, joyW * 0.36);
       const absDx = Math.abs(rawDx);
       const nextAutoDrift = joyAutoDrift ? (absDx >= driftOffR) : (absDx >= driftOnR);
       if (nextAutoDrift !== joyAutoDrift) {
@@ -1137,6 +1139,50 @@
       btnMoreTools?.classList.remove('active');
     }
   });
+
+  // Mobile Quick-Tools Popover (Fast-Sim / Cycle Cam / Drive-AI / Restart / More Tools anytime while driving!)
+  const btnMobileTools = document.getElementById('btn-mobile-tools');
+  const elMobileToolsPop = document.getElementById('mobile-tools-popover');
+  const closeMobileToolsPop = () => {
+    elMobileToolsPop?.classList.remove('open');
+    btnMobileTools?.classList.remove('active');
+  };
+  btnMobileTools?.addEventListener('click', e => {
+    e.stopPropagation();
+    const nextOpen = elMobileToolsPop?.classList.toggle('open');
+    btnMobileTools.classList.toggle('active', !!nextOpen);
+    const btnMtDrive = document.getElementById('btn-mt-drive');
+    if (btnMtDrive) {
+      const isDrv = sim.cars.some(c => c.isPlayerControlled && !c.hiddenInTest);
+      btnMtDrive.textContent = lockedHumanCarId != null ? '🔒 人类锁定驾驶' : (isDrv ? '🤖 交回 AI 观战' : '🏎️ 接管试驾');
+    }
+  });
+  document.getElementById('btn-mt-fastsim')?.addEventListener('click', () => {
+    closeMobileToolsPop();
+    document.getElementById('btn-fast-sim')?.click();
+  });
+  document.getElementById('btn-mt-cam')?.addEventListener('click', () => {
+    closeMobileToolsPop();
+    cycleCameraView();
+  });
+  document.getElementById('btn-mt-drive')?.addEventListener('click', () => {
+    closeMobileToolsPop();
+    btnDrive?.click();
+  });
+  document.getElementById('btn-mt-restart')?.addEventListener('click', () => {
+    closeMobileToolsPop();
+    document.getElementById('btn-quick-restart')?.click();
+  });
+  document.getElementById('btn-mt-more')?.addEventListener('click', () => {
+    closeMobileToolsPop();
+    const open = elMoreDrawer?.classList.toggle('open');
+    btnMoreTools?.classList.toggle('active', !!open);
+  });
+  document.addEventListener('pointerdown', e => {
+    if (!elMobileToolsPop?.classList.contains('open')) return;
+    if (e.target && e.target.closest && (e.target.closest('#mobile-tools-popover') || e.target.closest('#btn-mobile-tools'))) return;
+    closeMobileToolsPop();
+  }, true);
 
   const btnPixel = document.getElementById('btn-pixel');
   btnPixel.addEventListener('click', () => {
@@ -3777,10 +3823,29 @@
         if (btnTcSkill) {
           btnTcSkill.classList.toggle('is-pit-auto', inPitLane);
           btnTcSkill.classList.toggle('is-ready', !inPitLane && skReady);
+          btnTcSkill.classList.toggle('is-zero', !inPitLane && skPct <= 1);
           btnTcSkill.style.setProperty('--skill-pct', `${skPct}%`);
         }
         if (elTcSkillLbl) elTcSkillLbl.textContent = inPitLane ? '🤖 接管' : `${(sim.SKILLS[anyDrivingPlayer.skillId]?.icon || '⚡')} 技能`;
         if (elTcSkillSub) elTcSkillSub.textContent = inPitLane ? '自动进站' : (skReady ? '已就绪!' : `${skPct}%`);
+
+        // Live Drift Mini-Turbo Energy Gauge on Right-Side Drift Button (0% -> 100% Super Mini-Turbo!)
+        const dCharge = anyDrivingPlayer.driftCharge || 0;
+        const dPct = Math.min(100, Math.max(0, Math.round((dCharge / 1.00) * 100)));
+        const dTurboFiring = (anyDrivingPlayer.miniTurboTimer || 0) > 0.05;
+        const dTurboReady = dCharge >= 0.48;
+        if (btnTcDrift) {
+          btnTcDrift.style.setProperty('--drift-pct', `${dTurboFiring ? 100 : dPct}%`);
+          btnTcDrift.classList.toggle('is-zero', !dTurboFiring && dPct <= 1);
+          btnTcDrift.classList.toggle('is-turbo-ready', !dTurboFiring && dTurboReady);
+          btnTcDrift.classList.toggle('is-turbo-firing', dTurboFiring);
+        }
+        if (elTcDriftLbl) {
+          elTcDriftLbl.textContent = dTurboFiring ? '🔥 小喷中' : (dCharge >= 1.00 ? '🔥 超级小喷' : (dTurboReady ? '⚡ 小喷就绪' : '💨 漂移'));
+        }
+        if (elTcDriftSub) {
+          elTcDriftSub.textContent = dTurboFiring ? '加速爆发!' : (dPct > 0 ? `充能 ${dPct}%` : '小喷 0%');
+        }
         if (btnTcBox) {
           btnTcBox.style.display = isTestArena ? 'none' : '';
           btnTcBox.classList.toggle('is-box-on', !!(anyDrivingPlayer.wantsPit || inPitLane));

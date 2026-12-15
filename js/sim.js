@@ -195,7 +195,7 @@ window.KISASim = (function () {
   }
 
   // ===== Steering (Forza Horizon Semi-Sim Grip: requires braking/lifting & Apex lines on sharp corners!) =====
-  const PLAYER_STEER_LAT_ACCEL = 28.5; // Realistic semi-sim cornering limit (track curves ~29.5 -> push full throttle = understeer!)
+  const PLAYER_STEER_LAT_ACCEL = 19.5; // Authentic ~2.0G road-racer cornering limit (hairpins ~70-82 km/h -> must brake/Apex or drift!)
   const STEER_LAT_ACCEL_MAX = 32.0;    // Fair AI cornering ceiling matching human physics scale
 
   // ===== Car durability (replaces the old random smoke/fire dice) =====
@@ -1910,7 +1910,9 @@ function drive(obs) {
 
       c.carHealth = 100; c.smoking = false;
       c.tireHealth = 100;
-      c.tireCompound = (state.weather === 'rain' || state.trackWetness > 0.4) ? 'wet' : chooseSmartDryTire(c);
+      c.tireCompound = (state.weather === 'rain' || state.trackWetness > 0.4)
+        ? 'wet'
+        : chooseSmartDryTire(Math.max(1, state.totalLaps - c.lap + 1), c.carIndexInTeam, false);
       c.pitPath = null;
       c.wantsPit = false;
       c.pitState = 'waiting';
@@ -2860,7 +2862,9 @@ function drive(obs) {
             drift: !!inp.drift,
             useSkill: inp.skill,
             boxBox: inp.pitToggle,
-            pitTire: (state.weather === 'rain' || state.trackWetness > 0.36) ? 'wet' : chooseSmartDryTire(car),
+            pitTire: (state.weather === 'rain' || state.trackWetness > 0.36)
+              ? 'wet'
+              : chooseSmartDryTire(Math.max(1, state.totalLaps - car.lap + 1), car.carIndexInTeam, false),
             pitMode: 'tire_only'
           };
           state.playerInput.skill = false;
@@ -3221,7 +3225,7 @@ function drive(obs) {
         const gripTurnAuthority = car.isPlayerControlled
           ? clamp(0.18 + 0.82 * handlingGrip, 0.30, 1.28)
           : clamp(0.32 + 0.68 * handlingGrip, 0.40, 1.24);
-        const driftYawMult = (ctrl.drift && Math.abs(vFwd) > 10 && Math.abs(ctrl.steer) > 0.10) ? (car.isPlayerControlled ? 1.44 : 1.26) : 1.0;
+        const driftYawMult = (ctrl.drift && Math.abs(vFwd) > 9.5 && Math.abs(ctrl.steer) > 0.10) ? (car.isPlayerControlled ? 1.50 : 1.26) : 1.0;
         const kinYawRate = (vFwd / 2.95) * Math.tan(car.steerAngle) * gripTurnAuthority * driftYawMult * turnRateFactor;
         const absV = Math.max(8.0, Math.abs(vFwd));
         const kinFullLock = (absV / 2.95) * Math.tan(Math.max(0.05, maxSteer)) * gripTurnAuthority * driftYawMult * turnRateFactor;
@@ -3235,31 +3239,44 @@ function drive(obs) {
         }
 
         // Hydroplaning & worn-tire instability when pushing hard on bald/wet slicks!
-        if (!car.airborne && !isWetTire && wet > 0.48 && vFwd > 30) {
-          car.yawRate += Math.sin(state.time * 13.5 + car.id * 2.3) * 0.72 * wet * dt;
-        } else if (!car.airborne && car.isPlayerControlled && car.tireHealth < 28 && vFwd > 28 && Math.abs(ctrl.steer) > 0.35) {
-          car.yawRate += Math.sin(state.time * 9.5 + car.id) * 0.32 * (1.0 - car.tireHealth / 28.0) * dt;
+        if (!car.airborne && !isWetTire && wet > 0.48 && vFwd > 26) {
+          car.yawRate += Math.sin(state.time * 13.5 + car.id * 2.3) * 0.78 * wet * dt;
+        } else if (!car.airborne && car.isPlayerControlled && car.tireHealth < 28 && vFwd > 24 && Math.abs(ctrl.steer) > 0.35) {
+          car.yawRate += Math.sin(state.time * 9.5 + car.id) * 0.38 * (1.0 - car.tireHealth / 28.0) * dt;
         }
         car.heading = wrapAngle(car.heading + car.yawRate * dt);
 
-        // Alive centrifugal corner slip (amplified naturally as tire wear climbs or when handbrake-drifting!)
-        const wearSlipBoost = 1.0 + Math.max(0, 1.0 - tireGripMult) * 1.45;
-        let baseSlip = (isDirt ? 0.32 : (car.isPlayerControlled ? 0.21 : 0.15)) * wearSlipBoost;
-        if (ctrl.drift && vFwd > 14 && Math.abs(ctrl.steer) > 0.12) {
-          baseSlip = Math.max(baseSlip, 0.38);
+        // Alive centrifugal corner slip + True Controllable Tail-Out Handbrake / Auto-Drift Power-Slide!
+        const wearSlipBoost = 1.0 + Math.max(0, 1.0 - tireGripMult) * 1.75;
+        const isActivePlayerDrift = car.isPlayerControlled && ctrl.drift && vFwd > 9.5 && Math.abs(ctrl.steer) > 0.10;
+        let baseSlip = (isDirt ? (car.isPlayerControlled ? 0.56 : 0.32) : (car.isPlayerControlled ? 0.44 : 0.15)) * wearSlipBoost;
+        if (isActivePlayerDrift) {
+          baseSlip = Math.max(baseSlip, 0.96);
+        } else if (ctrl.drift && vFwd > 14 && Math.abs(ctrl.steer) > 0.12) {
+          baseSlip = Math.max(baseSlip, 0.42);
         }
         if (!car.airborne) {
           vLat -= car.yawRate * vFwd * baseSlip * compoundSlipMult * dt;
+          // Crisp drift-entry tail kick so the rear visibly swings out within ~0.16s into a controllable 18~26 deg slide!
+          if (isActivePlayerDrift) {
+            vLat -= Math.sign(ctrl.steer) * Math.min(vFwd * 0.28, 10.0) * dt * 5.4;
+          }
         }
 
-        // Lateral damping: relaxed for lively weight transfer & unmistakable worn-tire wash-out (no more glued slot car!)
-        let dampStrength = car.isPlayerControlled ? 4.9 : 6.4;
+        // Lateral damping: tactile road weight transfer on grip, loose controllable power-slide on drift!
+        let dampStrength = car.isPlayerControlled ? 2.55 : 6.4;
         if (car.airborne) dampStrength = 0.35;
-        else if (car.bumpSlipTimer > 0) dampStrength = 2.2;
-        else if (ctrl.drift && vFwd > 14) dampStrength = 2.7;
-        else if (tireGripMult < 0.72 || compoundGripMult < 0.76) dampStrength = 3.0;
+        else if (car.bumpSlipTimer > 0) dampStrength = 2.0;
+        else if (isActivePlayerDrift) dampStrength = 1.45;
+        else if (ctrl.drift && vFwd > 14) dampStrength = 2.5;
+        else if (tireGripMult < 0.72 || compoundGripMult < 0.76) dampStrength = 2.05;
         const latDamp = Math.exp(-handlingGrip * dampStrength * dt);
         vLat *= latDamp;
+        if (car.isPlayerControlled && !car.airborne) {
+          // Smooth anti-spinout cap (~27.5 deg max slip angle) so drifts feel heroic & controllable like Forza Horizon!
+          const maxSafeLat = Math.max(4.5, Math.abs(vFwd) * 0.52);
+          vLat = clamp(vLat, -maxSafeLat, maxSafeLat);
+        }
 
         const nCos = Math.cos(car.heading);
         const nSin = Math.sin(car.heading);
@@ -3282,15 +3299,17 @@ function drive(obs) {
 
         // Build Drift Charge while power-sliding & unleash Exit Mini-Turbo upon straightening out!
         const absSlip = Math.abs(car.slipAngle);
-        if (!car.airborne && absSlip > 0.165 && vFwd > 13.5 && !car.onFire && car.surface !== 'grass') {
-          car.driftCharge = Math.min(1.5, car.driftCharge + dt * (ctrl.drift ? 1.28 : 0.85));
+        const driftChargingNow = !car.airborne && vFwd > 10.5 && !car.onFire && car.surface !== 'grass'
+          && (absSlip > 0.135 || (ctrl.drift && absSlip > 0.105 && Math.abs(ctrl.steer) > 0.18));
+        if (driftChargingNow) {
+          car.driftCharge = Math.min(1.5, car.driftCharge + dt * (ctrl.drift ? 1.25 : 0.78));
         } else {
-          if (!car.airborne && car.driftCharge >= 0.56 && !ctrl.drift && vFwd > 13.0 && !car.onFire) {
-            const superBoost = car.driftCharge >= 1.05;
-            car.miniTurboTimer = Math.max(car.miniTurboTimer, superBoost ? 1.35 : 0.88);
+          if (!car.airborne && car.driftCharge >= 0.48 && !ctrl.drift && vFwd > 10.0 && !car.onFire) {
+            const superBoost = car.driftCharge >= 1.00;
+            car.miniTurboTimer = Math.max(car.miniTurboTimer, superBoost ? 1.45 : 0.95);
             emitSfx('mini_turbo', car.x, car.y, car.z, car.id);
           }
-          car.driftCharge = Math.max(0, car.driftCharge - dt * 2.6);
+          car.driftCharge = Math.max(0, car.driftCharge - dt * 2.4);
         }
 
         // Tactile Suspension Body Roll & Pitch (or mid-air tumble when launched!)
@@ -3378,12 +3397,12 @@ function drive(obs) {
         }
 
         // Continuous Non-Flickering Visual VFX (Tire Smoke, Drift Charge Sparks, Wet Spray, Mud Plumes, Nitro/Overdrive/Mini-Turbo)
-        const isDrifting = absSlip > 0.16 && car.speed > 14;
+        const isDrifting = (absSlip > 0.125 || (ctrl.drift && absSlip > 0.095)) && car.speed > 10.5;
         const isMuddy = (car.surface === 'mud' || car.surface === 'gravel' || car.surface === 'mud_deep') && car.speed > 8;
 
-        if ((isDrifting || ctrl.brake > 0.72) && wet < 0.55) {
+        if ((isDrifting || ctrl.brake > 0.72) && wet < 0.75) {
           const skCol = isMuddy ? '#6B4423' : '#1E242B';
-          addSkid(prevX, car.y + 0.03, prevZ, car.x, car.y + 0.03, car.z, skCol, isMuddy ? 0.55 : 0.42);
+          addSkid(prevX, car.y + 0.03, prevZ, car.x, car.y + 0.03, car.z, skCol, isMuddy ? 0.55 : 0.46);
         }
 
         // Drift Charge Wheel-Rim Sparks (Blue -> Gold when Mini-Turbo is charged and ready to pop!)
@@ -3420,7 +3439,8 @@ function drive(obs) {
             maxTtl: 0.32,
             color: '#DBEAFE'
           });
-        } else if (isDrifting || isMuddy) {
+        }
+        if (isDrifting || isMuddy) {
           const dustCol = car.surface === 'mud' || car.surface === 'mud_deep'
             ? '#8B5A2B'
             : (car.surface === 'gravel' ? '#C9A36B' : '#E2E8F0');

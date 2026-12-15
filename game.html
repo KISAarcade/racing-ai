@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>KISA Racing · AI 竞速之王</title>
-  <link rel="stylesheet" href="css/style.css?v=149" />
+  <link rel="stylesheet" href="css/style.css?v=150" />
 </head>
 <body>
   <div id="viewport-wrap">
@@ -13,8 +13,18 @@
 
     <!-- Top-Right Quick Navigation Pill (never collides with left Timing Tower) -->
     <div id="top-nav-pill" class="glass-panel">
+      <button class="audio-pill-btn mobile-tools-btn" id="btn-mobile-tools" type="button" title="展开快进、切视角与更多工具">🛠️ 工具</button>
       <a class="audio-pill-btn nav-pill-link" id="btn-home-menu" href="index.html" title="返回主菜单">🏠 主菜单</a>
       <a class="audio-pill-btn nav-pill-link" id="btn-back-garage" href="index.html#garage" title="返回车库配车">🔧 车库</a>
+    </div>
+
+    <!-- Collapsible Mobile Quick-Tools Popover (Fast-Sim / Camera / Drive / Restart / More Tools while driving!) -->
+    <div id="mobile-tools-popover" class="glass-panel" aria-label="手机赛事快捷工具">
+      <button class="ctrl-btn accent-studio" id="btn-mt-fastsim" type="button">⏩ 快进看排名</button>
+      <button class="ctrl-btn" id="btn-mt-cam" type="button">🎥 切换视角</button>
+      <button class="ctrl-btn" id="btn-mt-drive" type="button">🏎️ 交回AI/试驾</button>
+      <button class="ctrl-btn" id="btn-mt-restart" type="button">🔄 重开本局</button>
+      <button class="ctrl-btn" id="btn-mt-more" type="button">🧰 展开更多工具</button>
     </div>
 
     <!-- Top Race Header -->
@@ -683,8 +693,8 @@
       </div>
       <div class="tc-action-row">
         <button type="button" class="tc-act-btn is-box" id="tc-box-btn"><span>🔧 BOX</span><small>进站</small></button>
-        <button type="button" class="tc-act-btn is-drift" id="tc-drift-btn"><span>💨 漂移</span><small>按住</small></button>
-        <button type="button" class="tc-act-btn is-skill" id="tc-skill-btn"><span id="tc-skill-lbl">⚡ 技能</span><small id="tc-skill-sub">点按</small></button>
+        <button type="button" class="tc-act-btn is-drift" id="tc-drift-btn"><span id="tc-drift-lbl">💨 漂移</span><small id="tc-drift-sub">小喷 0%</small></button>
+        <button type="button" class="tc-act-btn is-skill" id="tc-skill-btn"><span id="tc-skill-lbl">⚡ 技能</span><small id="tc-skill-sub">0%</small></button>
       </div>
       <div class="tc-pedals-row">
         <button type="button" class="tc-pedal is-brake" id="tc-brake-btn"><span>刹车/倒</span><small>BRAKE</small></button>
@@ -697,7 +707,7 @@
   <script src="js/tutorial.js?v=1"></script>
   <script src="js/bgm.js?v=2"></script>
   <script src="js/track.js?v=46"></script>
-  <script src="js/sim.js?v=149"></script>
+  <script src="js/sim.js?v=150"></script>
   <script src="js/season1.js?v=1"></script>
   <script src="js/gltf_loader.js?v=32"></script>
   <script src="js/car_pack_loader.js?v=1"></script>
@@ -705,6 +715,6 @@
   <script src="js/audio.js?v=35"></script>
   <script src="js/batch_core.js?v=45"></script>
   <script src="js/studio.js?v=116"></script>
-  <script src="js/main.js?v=149"></script>
+  <script src="js/main.js?v=150"></script>
 </body>
 </html>
