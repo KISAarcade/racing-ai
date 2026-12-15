@@ -8,6 +8,12 @@
   user-select: none;
 }
 
+input, textarea, select, [contenteditable] {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  touch-action: auto !important;
+}
+
 html, body {
   width: 100%;
   height: 100%;
@@ -649,12 +655,16 @@ body.is-pit-drawer-open #telemetry-card {
 #pit-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(6, 11, 22, 0.72);
+  background: rgba(6, 11, 22, 0.76);
   backdrop-filter: blur(6px);
   display: none;
   align-items: center;
   justify-content: center;
-  z-index: 50;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  z-index: 82;
 }
 
 #pit-modal-backdrop.open {
@@ -662,21 +672,40 @@ body.is-pit-drawer-open #telemetry-card {
 }
 
 #pit-modal {
-  width: min(860px, 92vw);
-  max-height: 88vh;
-  padding: 22px 24px;
+  width: min(860px, 94vw);
+  max-height: 90dvh;
+  padding: 20px 22px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 
 .modal-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   border-bottom: 1px solid rgba(186, 230, 253, 0.2);
   padding-bottom: 10px;
+}
+
+.modal-x-btn {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 5px 11px !important;
+  font-size: 11.5px !important;
+  font-weight: 900 !important;
+  background: rgba(225, 29, 72, 0.24) !important;
+  border-color: rgba(251, 113, 133, 0.72) !important;
+  color: #FFE4E6 !important;
+}
+.modal-x-btn:hover {
+  background: rgba(225, 29, 72, 0.45) !important;
+  color: #FFFFFF !important;
 }
 
 .modal-title {
@@ -752,7 +781,7 @@ body.is-pit-drawer-open #telemetry-card {
   color: #FFFFFF;
 }
 
-/* Pre-Race Setup Modal */
+/* Pre-Race Setup Modal & Universal Scrollable Modal Backdrop */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -761,7 +790,11 @@ body.is-pit-drawer-open #telemetry-card {
   display: none;
   align-items: center;
   justify-content: center;
-  z-index: 55;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  z-index: 82;
 }
 
 .modal-backdrop.open {
@@ -770,12 +803,14 @@ body.is-pit-drawer-open #telemetry-card {
 
 #setup-modal {
   width: min(980px, 95vw);
-  max-height: 91vh;
+  max-height: 91dvh;
   padding: 20px 22px;
   display: flex;
   flex-direction: column;
   gap: 12px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 
 .pit-auto-toggle {
@@ -1805,20 +1840,35 @@ body.is-exporting #top-nav-pill {
 }
 
 #more-tools-drawer {
-  position: absolute;
+  position: fixed;
   bottom: 68px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 30;
+  z-index: 66;
   display: none;
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px;
-  width: min(760px, 92vw);
+  width: min(760px, 94vw);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   border: 1px solid rgba(56, 189, 248, 0.48);
   background: rgba(9, 13, 24, 0.96);
 }
 #more-tools-drawer.open { display: flex; }
+.mtd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #BAE6FD;
+}
 .mtd-section {
   display: flex;
   align-items: center;
@@ -2638,13 +2688,18 @@ body.is-results-screen #global-alert-banner {
 #touch-controls-layer {
   position: fixed;
   inset: 0;
-  z-index: 44;
+  z-index: 38;
   pointer-events: none;
   display: none;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+body.has-ui-overlay #touch-controls-layer,
+body:has(.modal-backdrop.open, #pit-modal-backdrop.open, #more-tools-drawer.open, #mobile-tools-popover.open, #pit-right-drawer.open) #touch-controls-layer {
+  display: none !important;
+  pointer-events: none !important;
 }
 #touch-controls-layer button {
   -webkit-touch-callout: none;
@@ -2744,23 +2799,30 @@ body.is-touch-ui #drive-keys-bar {
 }
 .tc-joy-drift-tag {
   position: absolute;
-  top: 10px;
+  top: 8px;
   left: 50%;
   z-index: 6;
-  transform: translateX(-50%) scale(0.88);
-  padding: 2px 9px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
   border-radius: 999px;
+  background: rgba(15, 23, 42, 0.46);
+  border: 1px solid rgba(192, 132, 252, 0.36);
+  color: rgba(233, 213, 255, 0.82);
+  font-size: 9.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  letter-spacing: 0.03em;
+  opacity: 0.88;
+  pointer-events: none;
+  transition: background 0.10s ease, border-color 0.10s ease, box-shadow 0.10s ease, color 0.10s ease, transform 0.10s ease;
+}
+.tc-joystick-base.is-auto-drift .tc-joy-drift-tag {
   background: linear-gradient(120deg, rgba(168, 85, 247, 0.96), rgba(236, 72, 153, 0.94));
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-color: rgba(255, 255, 255, 0.88);
   box-shadow: 0 0 18px rgba(217, 70, 239, 0.88);
   color: #FFFFFF;
-  font-size: 10px;
-  font-weight: 900;
-  white-space: nowrap;
-  letter-spacing: 0.04em;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.10s ease, transform 0.10s ease;
+  opacity: 1;
+  transform: translateX(-50%) scale(1.06);
 }
 .tc-joystick-base.is-auto-drift {
   border-color: rgba(216, 180, 254, 0.92);
@@ -2771,10 +2833,6 @@ body.is-touch-ui #drive-keys-bar {
   border-color: rgba(232, 121, 249, 0.92);
   box-shadow: 0 0 22px rgba(192, 132, 252, 0.65);
   transform: scale(1.04);
-}
-.tc-joystick-base.is-auto-drift .tc-joy-drift-tag {
-  opacity: 1;
-  transform: translateX(-50%) scale(1);
 }
 .tc-joystick-base::before {
   content: "";
@@ -3413,8 +3471,13 @@ body.is-touch-ui .mobile-tools-btn.active {
 }
 body.is-touch-ui #more-tools-drawer.open {
   z-index: 66;
-  max-height: 78dvh;
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  max-height: calc(100dvh - 20px);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 body.is-touch-ui #radio-stack {
   display: none;
@@ -3422,8 +3485,18 @@ body.is-touch-ui #radio-stack {
 body.is-touch-ui #pit-right-drawer {
   bottom: 8px;
   right: 8px;
+  z-index: 72;
   width: min(300px, 84vw);
   max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+#test-scorecard-card {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 @media (max-height: 480px) {
   .tc-left-zone {
@@ -3457,19 +3530,54 @@ body.is-touch-ui #pit-right-drawer {
   body.is-touch-ui #timing-tower { max-height: 84px; }
 }
 @media (max-height: 680px), (max-width: 960px) {
-  #results-modal-backdrop {
+  /* Universal Mobile & Short-Screen Scrollable Modals (ZERO clipped/unclosable cards!) */
+  .modal-backdrop,
+  #pit-modal-backdrop,
+  #results-modal-backdrop,
+  #pause-modal-backdrop {
     align-items: flex-start !important;
     padding: 10px 10px 28px !important;
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch;
-    touch-action: pan-y;
+    touch-action: pan-y !important;
   }
+  #pit-modal,
+  #setup-modal,
+  #stats-modal,
+  #issue-report-modal,
+  #rf-modal,
+  #pause-modal,
   #results-modal {
     max-height: none !important;
     overflow: visible !important;
-    padding: 14px 14px 16px;
+    width: min(96vw, 780px);
+    padding: 12px 14px 16px;
     gap: 10px;
-    margin: 0 auto 18px;
+    margin: 0 auto 20px;
+  }
+  .modal-title { font-size: 15px; }
+  .modal-grid { grid-template-columns: 1fr !important; gap: 10px; }
+  .modal-textarea,
+  #issue-report-text {
+    height: 132px !important;
+    min-height: 104px;
+    font-size: 12px;
+  }
+  .modal-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    background: rgba(8, 12, 22, 0.96);
+    padding: 9px 6px 6px;
+    margin: 2px -6px 0;
+    border-top: 1px solid rgba(148, 163, 184, 0.25);
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  #test-scorecard-card {
+    top: 10px;
+    max-width: 94vw;
+    padding: 14px 16px;
   }
   #results-modal .res-title { font-size: 19px; }
   #results-modal .res-podium-row { grid-template-columns: repeat(3, 1fr); gap: 7px; }

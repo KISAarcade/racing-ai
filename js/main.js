@@ -822,6 +822,7 @@
   const elTcJoyPad = document.getElementById('tc-joy-pad');
   const elTcJoyBase = document.getElementById('tc-joystick-base');
   const elTcJoyKnob = document.getElementById('tc-joystick-knob');
+  const elTcJoyDriftTag = document.getElementById('tc-joy-drift-tag');
   const btnTcSteerMode = document.getElementById('tc-steer-mode-btn');
   const btnTcRear = document.getElementById('tc-rear-btn');
   const btnTcLeft = document.getElementById('tc-left-btn');
@@ -910,23 +911,25 @@
         ? 0
         : Math.sign(rawLinear) * ((absL - deadzone) / (1 - deadzone));
 
-      // Over-Pull Auto-Drift with hysteresis: drag thumb past the outer rim (~44% base width) to auto-engage handbrake drift!
-      const driftOnR = Math.max(42, joyW * 0.44);
-      const driftOffR = Math.max(34, joyW * 0.36);
-      const absDx = Math.abs(rawDx);
-      const nextAutoDrift = joyAutoDrift ? (absDx >= driftOffR) : (absDx >= driftOnR);
+      // Push UP (↖ / ↗) inside/above the joystick ring while steering to engage Drift!
+      // Pure left/right horizontal dragging NEVER accidentally triggers drift!
+      const driftUpOn = Math.max(24, joyW * 0.25);
+      const driftUpOff = Math.max(15, joyW * 0.16);
+      const hasSteerForDrift = Math.abs(linearSteer) >= 0.20;
+      const nextAutoDrift = hasSteerForDrift && (joyAutoDrift ? (rawDy <= -driftUpOff) : (rawDy <= -driftUpOn));
       if (nextAutoDrift !== joyAutoDrift) {
         joyAutoDrift = nextAutoDrift;
         if (joyAutoDrift) window.KISABgm?.vibrate(16);
         syncDriftInput();
       }
 
-      // Visual knob rides cleanly inside ring normally, and stretches onto the outer drift halo when auto-drifting!
-      const visualR = Math.max(24, joyW * (joyAutoDrift ? 0.54 : 0.41));
+      // Visual knob follows horizontal steering cleanly and rises upward into the drift arc when pushed up!
+      const visualR = Math.max(24, joyW * (joyAutoDrift ? 0.44 : 0.40));
       const vDist = Math.hypot(rawDx, rawDy);
       const vx = vDist > visualR ? (rawDx / vDist) * visualR : rawDx;
-      const vy = vDist > visualR ? (rawDy / vDist) * visualR : rawDy;
-      elTcJoyKnob.style.transform = `translate(${vx.toFixed(1)}px, ${(vy * 0.28).toFixed(1)}px)`;
+      const clampedUpDy = rawDy < 0 ? rawDy * 0.92 : rawDy * 0.35;
+      const vy = Math.max(-visualR, Math.min(visualR * 0.45, clampedUpDy));
+      elTcJoyKnob.style.transform = `translate(${vx.toFixed(1)}px, ${vy.toFixed(1)}px)`;
 
       const absOut = Math.abs(linearSteer);
       const isFull = absOut >= 0.92 && !joyAutoDrift;
@@ -934,6 +937,7 @@
       elTcJoyKnob.classList.toggle('steer-full', isFull);
       elTcJoyKnob.classList.toggle('steer-drift', joyAutoDrift);
       elTcJoyBase.classList.toggle('is-auto-drift', joyAutoDrift);
+      if (elTcJoyDriftTag) elTcJoyDriftTag.textContent = joyAutoDrift ? '💨 漂移中' : '▲ 上推漂移';
       if (isFull && !wasFullLock) window.KISABgm?.vibrate(8);
       wasFullLock = isFull;
 
@@ -950,6 +954,7 @@
       elTcJoyBase.style.transform = 'translate(0px, 0px)';
       elTcJoyKnob.style.transform = 'translate(0px, 0px)';
       elTcJoyKnob.classList.remove('steer-mid', 'steer-full', 'steer-drift');
+      if (elTcJoyDriftTag) elTcJoyDriftTag.textContent = '▲ 上推漂移';
       sim.state.playerInput.touchSteer = null;
     };
 
@@ -1128,17 +1133,35 @@
     syncModeButtons();
   });
   const btnMoreTools = document.getElementById('btn-more-tools');
+  const closeMoreToolsDrawer = () => {
+    elMoreDrawer?.classList.remove('open');
+    btnMoreTools?.classList.remove('active');
+  };
   btnMoreTools?.addEventListener('click', e => {
     e.currentTarget.blur();
     const open = elMoreDrawer?.classList.toggle('open');
     btnMoreTools.classList.toggle('active', !!open);
   });
+  document.getElementById('btn-more-tools-close')?.addEventListener('click', e => {
+    e.stopPropagation();
+    closeMoreToolsDrawer();
+  });
   elMoreDrawer?.addEventListener('click', e => {
     if (e.target.closest('button')) {
-      elMoreDrawer.classList.remove('open');
-      btnMoreTools?.classList.remove('active');
+      closeMoreToolsDrawer();
     }
   });
+  document.addEventListener('pointerdown', e => {
+    if (!elMoreDrawer?.classList.contains('open')) return;
+    if (e.target && e.target.closest && (e.target.closest('#more-tools-drawer') || e.target.closest('#btn-more-tools') || e.target.closest('#btn-mt-more'))) return;
+    closeMoreToolsDrawer();
+  }, true);
+
+  // Header "✕ 关闭" buttons on all modals so users are NEVER trapped on mobile!
+  document.getElementById('btn-setup-head-close')?.addEventListener('click', () => document.getElementById('btn-setup-close')?.click());
+  document.getElementById('btn-pit-head-close')?.addEventListener('click', () => document.getElementById('btn-pit-cancel')?.click());
+  document.getElementById('btn-stats-head-close')?.addEventListener('click', () => document.getElementById('btn-stats-close')?.click());
+  document.getElementById('btn-issue-head-close')?.addEventListener('click', () => document.getElementById('btn-issue-close')?.click());
 
   // Mobile Quick-Tools Popover (Fast-Sim / Cycle Cam / Drive-AI / Restart / More Tools anytime while driving!)
   const btnMobileTools = document.getElementById('btn-mobile-tools');
@@ -1533,12 +1556,15 @@
   elPitSlider.addEventListener('input', updatePitSliderPreview);
 
   function openPitModal(car) {
+    closeMoreToolsDrawer();
+    closeMobileToolsPop();
     selectedModalTire = (sim.state.weather === 'rain' || sim.state.weather === 'rain_warn' || sim.state.trackWetness > 0.36) ? 'wet' : 'slick';
     syncModalTireButtons();
     elModalTitle.textContent = `🔧 维修区紧急改代码 · #${car.num} ${car.driver}（${car.team.name} · 进站剩余 ${car.team.pitStopsLeft}/3 · 唯一1次改代码机会！）`;
     elPitPrompt.value = sim.buildPitPromptReport(car);
     elPitCode.value = car.team.customCodeStr;
     updatePitSliderPreview();
+    elPitBackdrop.scrollTop = 0;
     elPitBackdrop.classList.add('open');
   }
 
@@ -3812,7 +3838,15 @@
     const activePlayerCar = !isTestArena ? sim.cars.find(c => c.isPlayerControlled && !c.hiddenInTest && !c.isSpectatorCar) : null;
     const anyDrivingPlayer = sim.cars.find(c => c.isPlayerControlled && !c.hiddenInTest && !c.isSpectatorCar);
     if (elTouchLayer) {
-      const isDrivingTouch = !!(useTouchUI && anyDrivingPlayer && !replayState.active);
+      const anyOverlayOpen = !!(
+        elMoreDrawer?.classList.contains('open') ||
+        elMobileToolsPop?.classList.contains('open') ||
+        elPitDrawer?.classList.contains('open') ||
+        elPitBackdrop?.classList.contains('open') ||
+        document.querySelector('.modal-backdrop.open')
+      );
+      document.body.classList.toggle('has-ui-overlay', anyOverlayOpen);
+      const isDrivingTouch = !!(useTouchUI && anyDrivingPlayer && !replayState.active && !anyOverlayOpen);
       elTouchLayer.classList.toggle('is-driving', isDrivingTouch);
       document.body.classList.toggle('is-touch-driving', isDrivingTouch);
       if (anyDrivingPlayer && useTouchUI) {

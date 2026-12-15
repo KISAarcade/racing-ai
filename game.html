@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>KISA Racing · AI 竞速之王</title>
-  <link rel="stylesheet" href="css/style.css?v=150" />
+  <link rel="stylesheet" href="css/style.css?v=152" />
 </head>
 <body>
   <div id="viewport-wrap">
@@ -343,6 +343,10 @@
 
     <!-- Collapsible Power-User & Creator Tools Drawer -->
     <div id="more-tools-drawer" class="glass-panel">
+      <div class="mtd-head">
+        <span>🛠️ 赛事与演练工具</span>
+        <button class="ctrl-btn modal-x-btn" id="btn-more-tools-close" type="button">✕ 关闭</button>
+      </div>
       <div class="mtd-section">
         <span class="mtd-lbl">🎥 导播机位</span>
         <button class="ctrl-btn active" data-cam="auto">智能导播</button>
@@ -386,6 +390,7 @@
       <div class="modal-head">
         <div class="modal-title">📋 赛前备战工作台 · AI 车队脚本导入</div>
         <span class="pit-auto-toggle">🚩 建议回到「🔧 车库」可视化调整车队与加点；此处可直接粘贴/调试 AI 驾驶代码</span>
+        <button class="ctrl-btn modal-x-btn" id="btn-setup-head-close" type="button">✕ 关闭</button>
       </div>
 
       <div class="team-tabs" id="setup-team-tabs"></div>
@@ -432,11 +437,12 @@
   </div>
 
   <!-- Subscription Pit-Stop Pause & Time-Conversion Script Hot-Reload Modal -->
-  <div id="pit-modal-backdrop">
+  <div id="pit-modal-backdrop" class="modal-backdrop">
     <div id="pit-modal" class="glass-panel">
       <div class="modal-head">
         <div class="modal-title" id="modal-car-title">🔧 维修区暂停 · AI 订阅改脚本热更新</div>
         <span style="font-size:12px;color:#94A3B8;">比赛已冻结 · 确认后其他11车继续跑，本车按换算时间读条</span>
+        <button class="ctrl-btn modal-x-btn" id="btn-pit-head-close" type="button" title="跳过改代码直接极速换胎出站">✕ 关闭</button>
       </div>
 
       <div class="modal-grid">
@@ -480,6 +486,7 @@
       <div class="modal-head">
         <div class="modal-title" id="stats-title">📊 百场统计 · 同一套代码重复跑</div>
         <span id="stats-sub" style="font-size:12.5px;color:#94A3B8;">转播场 = 第 1 场（预先指定，非挑选）</span>
+        <button class="ctrl-btn modal-x-btn" id="btn-stats-head-close" type="button">✕ 关闭</button>
       </div>
       <div class="conversion-bar" id="stats-controls">
         <span style="display:flex;align-items:center;gap:8px;">场数（含转播场）：
@@ -508,6 +515,7 @@
       <div class="modal-head">
         <div class="modal-title" id="issue-report-title">📋 回放问题时段反馈单（可直接复制发给AI，或直接打印）</div>
         <span style="font-size:12px;color:#94A3B8;">包含精确分:秒 + 当时导播机位/跟拍车 + 前四车距与场上事故快照</span>
+        <button class="ctrl-btn modal-x-btn" id="btn-issue-head-close" type="button">✕ 关闭</button>
       </div>
       <textarea id="issue-report-text" spellcheck="false"></textarea>
       <div class="modal-actions">
@@ -675,7 +683,7 @@
       </div>
       <div class="tc-joystick-base" id="tc-joystick-base">
         <div class="tc-joy-drift-ring"></div>
-        <div class="tc-joy-drift-tag" id="tc-joy-drift-tag">💨 自动漂移</div>
+        <div class="tc-joy-drift-tag" id="tc-joy-drift-tag">▲ 上推漂移</div>
         <div class="tc-joystick-knob" id="tc-joystick-knob"></div>
       </div>
       <div class="tc-steer-btns">
@@ -715,6 +723,6 @@
   <script src="js/audio.js?v=35"></script>
   <script src="js/batch_core.js?v=45"></script>
   <script src="js/studio.js?v=116"></script>
-  <script src="js/main.js?v=150"></script>
+  <script src="js/main.js?v=152"></script>
 </body>
 </html>
